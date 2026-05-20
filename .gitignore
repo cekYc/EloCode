@@ -1,0 +1,53 @@
+# Local documentation and plans
+dokuman.txt
+implementation_plan.md
+
+# Go/Backend compiled binaries and builds
+backend/server.exe
+backend/server
+*.exe
+*.test
+*.prof
+*.out
+
+# Rust/Anonymizer build files
+anonymizer/target/
+target/
+**/*.rs.bk
+
+# Node/Frontend dependencies and builds
+web/node_modules/
+node_modules/
+web/dist/
+web/dist-ssr/
+
+# Environment configurations (contains sensitive secrets)
+.env
+.env.local
+.env.*.local
+*.env
+web/.env
+web/.env.local
+backend/.env
+backend/.env.local
+
+# IDEs, Editors, and OS Files
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
