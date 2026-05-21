@@ -179,7 +179,7 @@ fn is_common_name(name: &str) -> bool {
         // Common methods
         "get" | "set" | "put" | "post" | "delete" |
         "push" | "pop" | "len" | "size" | "count" |
-        "read" | "write" | "open" | "close" | "flush" |
+        "read" | "write" | "open" | "flush" |
         "print" | "println" | "printf" | "fmt" | "format" |
         "nil" | "null" | "None" | "Some" | "true" | "false" |
         "log" | "debug" | "info" | "warn" | "panic" |
@@ -188,7 +188,7 @@ fn is_common_name(name: &str) -> bool {
         "chan" | "channel" | "send" | "recv" | "sync" |
         "async" | "await" | "spawn" | "join" |
         // Containers
-        "vec" | "Vec" | "map" | "Map" | "HashMap" | "set" | "Set" |
+        "vec" | "Vec" | "map" | "Map" | "HashMap" | "Set" |
         "list" | "List" | "array" | "Array" | "slice" |
         // Memory
         "ptr" | "ref" | "Box" | "Arc" | "Rc" | "unsafe" | "alloc" | "free" | "malloc"
