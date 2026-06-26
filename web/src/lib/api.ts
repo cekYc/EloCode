@@ -1,5 +1,8 @@
 const API_BASE = 'http://localhost:8080/api';
 
+// WebSocket endpoint, derived from the API base (http→ws, /api→/ws).
+export const WS_URL = API_BASE.replace(/^http/, 'ws').replace(/\/api$/, '/ws');
+
 export interface User {
   id: string;
   username: string;
@@ -27,6 +30,7 @@ export interface Question {
   title: string;
   description: string;
   code: string;
+  anonymizedCode?: string;
   language: string;
   tags: string[];
   difficulty: string;
@@ -91,6 +95,37 @@ export interface AnonymizeResult {
   };
 }
 
+export interface QueueItem {
+  questionId: string;
+  authorId: string;
+  language: string;
+  difficulty: string;
+  minElo: number;
+  bounty: number;
+  enqueuedAt: string;
+  matchedTo: string;
+  status: string;
+}
+
+export interface QueueExpert {
+  userId: string;
+  username: string;
+  languages: string[];
+  globalElo: number;
+  available: boolean;
+  activeJobs: number;
+  joinedAt: string;
+}
+
+export interface QueueStatus {
+  pending: number;
+  matched: number;
+  avgWaitSeconds: number;
+  items: QueueItem[];
+  experts: QueueExpert[];
+  matchesToday: number;
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('elocode_token');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -144,5 +179,11 @@ export const api = {
   // Anonymizer
   anonymize: (data: { code: string; language: string; anonymize_names: boolean; redact_secrets: boolean; strip_comments: boolean }) =>
     request<AnonymizeResult>('/anonymize', { method: 'POST', body: JSON.stringify(data) }),
+
+  // Queue
+  getQueueStatus: () => request<QueueStatus>('/queue/status'),
+  getExpertPool: () => request<QueueExpert[]>('/queue/experts'),
+  joinExpertPool: (languages: string[]) => request<{status:string}>('/queue/join', { method: 'POST', body: JSON.stringify({languages}) }),
+  leaveExpertPool: () => request<{status:string}>('/queue/leave', { method: 'POST' }),
 };
 

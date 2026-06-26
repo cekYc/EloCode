@@ -17,6 +17,25 @@
 }
 .qd-code-lang { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--accent-secondary); }
 .qd-code-section .code-block { border: none; border-radius: 0; }
+.qd-code-title { display: inline-flex; align-items: center; gap: 8px; }
+.qd-code-title svg { color: var(--accent-primary); }
+.qd-code-header-right { display: inline-flex; align-items: center; gap: 14px; }
+.qd-anon-toggle {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 5px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+  background: rgba(124,58,237,0.10); color: var(--text-accent);
+  border: 1px solid rgba(124,58,237,0.25); transition: all 0.15s ease;
+}
+.qd-anon-toggle:hover { background: rgba(124,58,237,0.20); border-color: var(--accent-primary); }
+.qd-anon-note {
+  display: flex; align-items: center; gap: 8px; padding: 10px 20px;
+  font-size: 0.8rem; color: var(--accent-success);
+  background: rgba(16,185,129,0.07); border-bottom: 1px solid var(--border-color);
+}
+.qd-code-placeholder {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 40px 20px; color: var(--text-tertiary); font-size: 0.9rem;
+}
 
 .qd-answers { margin-bottom: 24px; }
 .qd-answers-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 16px; }

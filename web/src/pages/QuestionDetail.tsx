@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, type Question, type Answer } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
-import { Eye, Clock, Zap, Check, ThumbsUp, ThumbsDown, Send } from 'lucide-react';
+import { Eye, Clock, Zap, Check, ThumbsUp, ThumbsDown, Send, Shield, Lock } from 'lucide-react';
 import './QuestionDetail.css';
 
 export default function QuestionDetail() {
@@ -13,6 +13,7 @@ export default function QuestionDetail() {
   const [answerCode, setAnswerCode] = useState('');
   const [answerExpl, setAnswerExpl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showAnon, setShowAnon] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -82,13 +83,44 @@ export default function QuestionDetail() {
         </div>
 
         {/* Code Block */}
-        <div className="qd-code-section glass-card animate-fade-in stagger-1">
-          <div className="qd-code-header">
-            <span>Source Code</span>
-            <span className="qd-code-lang">{question.language}</span>
-          </div>
-          <pre className="code-block">{question.code}</pre>
-        </div>
+        {(() => {
+          const isAuthor = user?.id === question.authorId;
+          const anon = question.anonymizedCode || '';
+          // Author sees their original by default; everyone else only ever
+          // sees the anonymized version (raw code is stripped server-side).
+          const codeToShow = isAuthor ? (showAnon ? anon : question.code) : anon;
+          const viewingAnon = isAuthor ? showAnon : true;
+
+          return (
+            <div className="qd-code-section glass-card animate-fade-in stagger-1">
+              <div className="qd-code-header">
+                <span className="qd-code-title">
+                  {viewingAnon ? <Shield size={15} /> : <Eye size={15} />}
+                  {viewingAnon ? 'Anonymized Code' : 'Source Code (your original)'}
+                </span>
+                <div className="qd-code-header-right">
+                  {isAuthor && anon && (
+                    <button className="qd-anon-toggle" onClick={() => setShowAnon(s => !s)}>
+                      {showAnon ? <Eye size={13} /> : <Shield size={13} />}
+                      {showAnon ? 'View your original' : 'View as others see it'}
+                    </button>
+                  )}
+                  <span className="qd-code-lang">{question.language}</span>
+                </div>
+              </div>
+
+              {viewingAnon && (
+                <div className="qd-anon-note">
+                  <Shield size={13} /> Secrets redacted &amp; identifiers masked — logic preserved.
+                </div>
+              )}
+
+              {codeToShow
+                ? <pre className="code-block">{codeToShow}</pre>
+                : <div className="qd-code-placeholder"><Lock size={18} /> Code is being anonymized for privacy.</div>}
+            </div>
+          );
+        })()}
 
         {/* Answers */}
         <div className="qd-answers animate-fade-in stagger-2">

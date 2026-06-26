@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 )
 
 // AnonymizerClient communicates with the Rust anonymizer microservice
@@ -53,7 +54,7 @@ func NewAnonymizerClient() *AnonymizerClient {
 	}
 	return &AnonymizerClient{
 		baseURL: baseURL,
-		client:  &http.Client{},
+		client:  &http.Client{Timeout: 5 * time.Second},
 	}
 }
 

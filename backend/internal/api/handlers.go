@@ -5,13 +5,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/contrib/websocket"
+	"github.com/gofiber/fiber/v2"
 
 	"github.com/elocode/backend/internal/auth"
 	"github.com/elocode/backend/internal/database"
 	"github.com/elocode/backend/internal/matchmaker"
 	"github.com/elocode/backend/internal/models"
+	"github.com/elocode/backend/internal/queue"
 	"github.com/elocode/backend/internal/ws"
 )
 
@@ -19,10 +20,11 @@ type Handler struct {
 	store      *database.Store
 	hub        *ws.Hub
 	anonymizer *AnonymizerClient
+	queue      *queue.Router
 }
 
-func NewHandler(store *database.Store, hub *ws.Hub) *Handler {
-	return &Handler{store: store, hub: hub, anonymizer: NewAnonymizerClient()}
+func NewHandler(store *database.Store, hub *ws.Hub, router *queue.Router) *Handler {
+	return &Handler{store: store, hub: hub, anonymizer: NewAnonymizerClient(), queue: router}
 }
 
 // --- Middleware ---
@@ -172,17 +174,40 @@ func (h *Handler) CreateQuestion(c *fiber.Ctx) error {
 		Bounty:      req.Bounty,
 	}
 
+	// Anonymize the code before it is stored or shared: redact secrets and
+	// obfuscate identifiers while preserving logical structure. Best effort —
+	// if the anonymizer service is unavailable, AnonymizedCode stays empty and
+	// the raw code is simply never substituted for non-authors (kept private).
+	if res, err := h.anonymizer.Anonymize(q.Code, q.Language, true, true, false); err != nil {
+		log.Printf("[Anonymizer] masking failed for new question (lang=%s): %v", q.Language, err)
+	} else {
+		q.AnonymizedCode = res.AnonymizedCode
+		log.Printf("[Anonymizer] question masked (lang=%s): %d secrets redacted, %d identifiers anonymized",
+			q.Language, res.SecretsRedacted, res.IdentifiersAnonymized)
+	}
+
 	if err := h.store.CreateQuestion(q); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	// Broadcast new question event via WebSocket
+	// Broadcast a privacy-sanitized copy (raw code stripped) to all clients.
 	author, _ := h.store.GetUserByID(userID)
 	q.Author = author
 	h.hub.BroadcastEvent(models.WSEvent{
 		Type:    models.WSEventNewQuestion,
-		Payload: q,
+		Payload: sanitizeQuestion(q, ""),
 	})
+
+	// Enqueue for matchmaking
+	h.queue.Queue.Enqueue(&queue.QueueItem{
+		QuestionID: q.ID,
+		AuthorID:   userID,
+		Language:   q.Language,
+		Difficulty: string(q.Difficulty),
+		MinElo:     q.MinElo,
+		Bounty:     q.Bounty,
+	})
+	log.Printf("[Queue] Question %s enqueued for matchmaking (lang=%s, bounty=%d)", q.ID, q.Language, q.Bounty)
 
 	return c.Status(201).JSON(q)
 }
@@ -205,6 +230,16 @@ func (h *Handler) GetQuestions(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 
+	// Strip raw code from questions the viewer didn't author.
+	viewerID, _ := c.Locals("userID").(string)
+	if list, ok := result.Data.([]*models.Question); ok {
+		sanitized := make([]*models.Question, len(list))
+		for i, q := range list {
+			sanitized[i] = sanitizeQuestion(q, viewerID)
+		}
+		result.Data = sanitized
+	}
+
 	return c.JSON(result)
 }
 
@@ -214,7 +249,21 @@ func (h *Handler) GetQuestion(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(404).JSON(fiber.Map{"error": "question not found"})
 	}
-	return c.JSON(q)
+	viewerID, _ := c.Locals("userID").(string)
+	return c.JSON(sanitizeQuestion(q, viewerID))
+}
+
+// sanitizeQuestion returns a view of the question safe to expose to the given
+// viewer. The author always sees their original code; every other viewer gets
+// only the anonymized version, with the raw Code field stripped. The input is
+// never mutated (GetQuestionByID hands back the live store pointer).
+func sanitizeQuestion(q *models.Question, viewerID string) *models.Question {
+	if q == nil || viewerID == q.AuthorID {
+		return q
+	}
+	clone := *q
+	clone.Code = "" // never expose raw source to non-authors
+	return &clone
 }
 
 // --- Answer Endpoints ---
@@ -355,11 +404,11 @@ func (h *Handler) GetMatchInfo(c *fiber.Ctx) error {
 
 func (h *Handler) AnonymizeCode(c *fiber.Ctx) error {
 	var req struct {
-		Code          string `json:"code"`
-		Language      string `json:"language"`
-		AnonymizeNames bool  `json:"anonymize_names"`
-		RedactSecrets  bool  `json:"redact_secrets"`
-		StripComments  bool  `json:"strip_comments"`
+		Code           string `json:"code"`
+		Language       string `json:"language"`
+		AnonymizeNames bool   `json:"anonymize_names"`
+		RedactSecrets  bool   `json:"redact_secrets"`
+		StripComments  bool   `json:"strip_comments"`
 	}
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "invalid request body"})
@@ -382,5 +431,78 @@ func (h *Handler) AnonymizerHealth(c *fiber.Ctx) error {
 	ok := h.anonymizer.HealthCheck()
 	return c.JSON(fiber.Map{
 		"anonymizer": ok,
+	})
+}
+
+// --- Queue Endpoints ---
+
+func (h *Handler) GetQueueStatus(c *fiber.Ctx) error {
+	stats := h.queue.Queue.GetQueueStatus()
+	return c.JSON(fiber.Map{
+		"pending":        stats.TotalPending,
+		"matched":        stats.TotalMatched,
+		"avgWaitSeconds": int(stats.AvgWaitSeconds),
+		"items":          h.queue.Queue.GetAllItems(),
+		"experts":        h.queue.Pool.GetAllExperts(),
+		"matchesToday":   h.queue.MatchesToday(),
+	})
+}
+
+func (h *Handler) JoinExpertPool(c *fiber.Ctx) error {
+	userID := c.Locals("userID").(string)
+	username := c.Locals("username").(string)
+
+	var req struct {
+		Languages []string `json:"languages"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "invalid request body"})
+	}
+	if len(req.Languages) == 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "at least one language is required"})
+	}
+
+	user, err := h.store.GetUserByID(userID)
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": "user not found"})
+	}
+
+	h.queue.Pool.RegisterExpert(userID, username, req.Languages, user.GlobalElo)
+
+	log.Printf("[Queue] Expert %s joined pool (languages=%v, elo=%d)", username, req.Languages, user.GlobalElo)
+
+	return c.JSON(fiber.Map{"status": "joined", "languages": req.Languages})
+}
+
+func (h *Handler) LeaveExpertPool(c *fiber.Ctx) error {
+	userID := c.Locals("userID").(string)
+
+	h.queue.Pool.UnregisterExpert(userID)
+
+	log.Printf("[Queue] Expert %s left pool", userID)
+
+	return c.JSON(fiber.Map{"status": "left"})
+}
+
+func (h *Handler) GetExpertPool(c *fiber.Ctx) error {
+	experts := h.queue.Pool.GetAllExperts()
+	return c.JSON(fiber.Map{
+		"experts": experts,
+		"total":   len(experts),
+	})
+}
+
+func (h *Handler) GetMatchHistory(c *fiber.Ctx) error {
+	history := h.queue.GetHistory()
+	limit, _ := strconv.Atoi(c.Query("limit", "50"))
+	if limit < 1 || limit > 200 {
+		limit = 50
+	}
+	if len(history) > limit {
+		history = history[len(history)-limit:]
+	}
+	return c.JSON(fiber.Map{
+		"matches": history,
+		"total":   len(history),
 	})
 }

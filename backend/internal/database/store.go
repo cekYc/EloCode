@@ -15,10 +15,10 @@ import (
 
 // In-memory store for MVP — will be replaced with PostgreSQL
 type Store struct {
-	mu        sync.RWMutex
-	users     map[string]*models.User
-	questions map[string]*models.Question
-	answers   map[string]*models.Answer
+	mu         sync.RWMutex
+	users      map[string]*models.User
+	questions  map[string]*models.Question
+	answers    map[string]*models.Answer
 	eloHistory []models.EloChange
 }
 
@@ -559,14 +559,17 @@ func (s *Store) seedData() {
 			Title:       qData.title,
 			Description: qData.desc,
 			Code:        qData.code,
-			Language:    qData.lang,
-			Tags:        qData.tags,
-			Difficulty:  qData.difficulty,
-			Bounty:      qData.bounty,
-			Status:      models.StatusOpen,
-			ViewCount:   int(time.Now().UnixNano() % 500),
-			CreatedAt:   time.Now().Add(-time.Duration(len(qData.title)%48) * time.Hour),
-			UpdatedAt:   time.Now(),
+			// Seed content is intentionally public demo code (no secrets); expose
+			// it as the "anonymized" version so non-authors can view it.
+			AnonymizedCode: qData.code,
+			Language:       qData.lang,
+			Tags:           qData.tags,
+			Difficulty:     qData.difficulty,
+			Bounty:         qData.bounty,
+			Status:         models.StatusOpen,
+			ViewCount:      int(time.Now().UnixNano() % 500),
+			CreatedAt:      time.Now().Add(-time.Duration(len(qData.title)%48) * time.Hour),
+			UpdatedAt:      time.Now(),
 		}
 		switch q.Difficulty {
 		case models.DiffEasy:

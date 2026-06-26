@@ -12,16 +12,20 @@ import (
 
 	"github.com/elocode/backend/internal/api"
 	"github.com/elocode/backend/internal/database"
+	"github.com/elocode/backend/internal/queue"
 	"github.com/elocode/backend/internal/ws"
 )
 
 func main() {
-	// Initialize store and WebSocket hub
+	// Initialize store, WebSocket hub, and matchmaking router
 	store := database.NewStore()
 	hub := ws.NewHub()
 	go hub.Run()
 
-	handler := api.NewHandler(store, hub)
+	router := queue.NewRouter(hub)
+	go router.AutoMatch()
+
+	handler := api.NewHandler(store, hub, router)
 
 	// Create Fiber app
 	app := fiber.New(fiber.Config{
@@ -69,6 +73,11 @@ func main() {
 	app.Post("/api/anonymize", handler.AnonymizeCode)
 	app.Get("/api/anonymizer/health", handler.AnonymizerHealth)
 
+	// Queue (public)
+	app.Get("/api/queue/status", handler.GetQueueStatus)
+	app.Get("/api/queue/experts", handler.GetExpertPool)
+	app.Get("/api/queue/history", handler.GetMatchHistory)
+
 
 	// Protected
 	protected := app.Group("/api", handler.AuthMiddleware())
@@ -77,6 +86,8 @@ func main() {
 	protected.Post("/questions/:id/answers", handler.CreateAnswer)
 	protected.Post("/answers/:answerId/accept", handler.AcceptAnswer)
 	protected.Post("/answers/:answerId/vote", handler.VoteAnswer)
+	protected.Post("/queue/join", handler.JoinExpertPool)
+	protected.Post("/queue/leave", handler.LeaveExpertPool)
 
 	// WebSocket
 	app.Use("/ws", func(c *fiber.Ctx) error {

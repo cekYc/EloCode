@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Swords, Trophy, User, LogOut, Zap, Menu, X, Shield } from 'lucide-react';
+import { Swords, Trophy, User, LogOut, Zap, Menu, X, Shield, Radio } from 'lucide-react';
 import { useState } from 'react';
 import './Navbar.css';
 
@@ -13,6 +13,7 @@ export default function Navbar() {
     { to: '/arena', label: 'Arena', icon: <Swords size={18} /> },
     { to: '/leaderboard', label: 'Leaderboard', icon: <Trophy size={18} /> },
     { to: '/anonymizer', label: 'Anonymizer', icon: <Shield size={18} /> },
+    { to: '/queue', label: 'Queue', icon: <Radio size={18} /> },
   ];
 
   return (

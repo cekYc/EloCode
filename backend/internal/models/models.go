@@ -148,6 +148,8 @@ const (
 	WSEventAnswerAccepted WSEventType = "answer_accepted"
 	WSEventEloUpdate      WSEventType = "elo_update"
 	WSEventNotification   WSEventType = "notification"
+	WSEventExpertMatched  WSEventType = "expert_matched"
+	WSEventQueueUpdate    WSEventType = "queue_update"
 )
 
 type WSEvent struct {
