@@ -121,17 +121,16 @@ export default function Landing() {
           <h2 className="section-title">The <span className="gradient-text">Rank System</span></h2>
           <div className="ranks-grid">
             {[
-              { name: 'Iron', range: '0–799', color: 'var(--rank-iron)' },
-              { name: 'Bronze', range: '800–1099', color: 'var(--rank-bronze)' },
-              { name: 'Silver', range: '1100–1399', color: 'var(--rank-silver)' },
-              { name: 'Gold', range: '1400–1699', color: 'var(--rank-gold)' },
-              { name: 'Platinum', range: '1700–1999', color: 'var(--rank-platinum)' },
-              { name: 'Diamond', range: '2000–2399', color: 'var(--rank-diamond)' },
-              { name: 'Radiant', range: '2400+', color: '' },
+              { name: 'Beginner', range: '< 1000', color: 'var(--rank-beginner)' },
+              { name: 'Curious', range: '1000–1299', color: 'var(--rank-curious)' },
+              { name: 'Participant', range: '1300–1699', color: 'var(--rank-participant)' },
+              { name: 'Developer', range: '1700–2199', color: 'var(--rank-developer)' },
+              { name: 'Senior', range: '2200–2799', color: 'var(--rank-senior)' },
+              { name: 'Legend', range: '2800+', color: '' },
             ].map((r) => (
               <div key={r.name} className="rank-card glass-card">
-                <div className="rank-emblem" style={r.name === 'Radiant' ? { background: 'var(--rank-radiant)' } : { background: r.color }} />
-                <span className={`rank-name ${r.name === 'Radiant' ? 'rank-radiant' : ''}`} style={r.name !== 'Radiant' ? { color: r.color } : {}}>{r.name}</span>
+                <div className="rank-emblem" style={r.name === 'Legend' ? { background: 'var(--rank-legend)' } : { background: r.color }} />
+                <span className={`rank-name ${r.name === 'Legend' ? 'rank-legend' : ''}`} style={r.name !== 'Legend' ? { color: r.color } : {}}>{r.name}</span>
                 <span className="rank-range">{r.range}</span>
               </div>
             ))}

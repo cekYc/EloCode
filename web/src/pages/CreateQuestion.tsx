@@ -6,7 +6,6 @@ import { Zap, Shield, Send, AlertTriangle, Lock } from 'lucide-react';
 import './CreateQuestion.css';
 
 const LANGUAGES = ['go', 'rust', 'python', 'javascript', 'typescript', 'c++', 'java', 'c'];
-const DIFFICULTIES = ['easy', 'medium', 'hard', 'expert'];
 
 export default function CreateQuestion() {
   const { user } = useAuth();
@@ -16,7 +15,6 @@ export default function CreateQuestion() {
   const [description, setDescription] = useState('');
   const [code, setCode] = useState('');
   const [language, setLanguage] = useState('go');
-  const [difficulty, setDifficulty] = useState('medium');
   const [tags, setTags] = useState('');
   const [bounty, setBounty] = useState(0);
 
@@ -71,7 +69,6 @@ export default function CreateQuestion() {
         code,
         language,
         tags: tags.split(',').map(t => t.trim()).filter(Boolean),
-        difficulty,
         bounty: Number(bounty) || 0,
       });
       navigate(`/arena/${q.id}`);
@@ -108,17 +105,11 @@ export default function CreateQuestion() {
                 placeholder="What's the symptom? What have you tried?" style={{ minHeight: 80 }} />
             </label>
 
-            <div className="cq-row">
+            <div className="cq-row cq-row-2">
               <label className="cq-field">
                 <span className="cq-label">Language *</span>
                 <select className="input" value={language} onChange={e => setLanguage(e.target.value)}>
                   {LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-                </select>
-              </label>
-              <label className="cq-field">
-                <span className="cq-label">Difficulty</span>
-                <select className="input" value={difficulty} onChange={e => setDifficulty(e.target.value)}>
-                  {DIFFICULTIES.map(d => <option key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</option>)}
                 </select>
               </label>
               <label className="cq-field cq-field-bounty">
@@ -126,6 +117,10 @@ export default function CreateQuestion() {
                 <input className="input" type="number" min={0} value={bounty}
                   onChange={e => setBounty(Number(e.target.value))} />
               </label>
+            </div>
+
+            <div className="cq-auto-note">
+              <Shield size={14} /> Difficulty is assessed automatically from your code — it can't be set manually.
             </div>
 
             <label className="cq-field">

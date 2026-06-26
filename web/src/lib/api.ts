@@ -11,7 +11,10 @@ export interface User {
   bio: string;
   eloRatings: Record<string, number>;
   globalElo: number;
+  tokens: number;
   rank: string;
+  division: number;
+  rankLabel: string;
   stats: {
     questionsSolved: number;
     questionsAsked: number;
@@ -62,6 +65,8 @@ export interface LeaderboardEntry {
   elo: number;
   language: string;
   tier: string;
+  division: number;
+  label: string;
 }
 
 export interface PaginatedResponse<T> {
@@ -160,7 +165,7 @@ export const api = {
     return request<PaginatedResponse<Question>>(`/questions?${sp}`);
   },
   getQuestion: (id: string) => request<Question>(`/questions/${id}`),
-  createQuestion: (data: { title: string; description: string; code: string; language: string; tags: string[]; difficulty: string; bounty: number }) =>
+  createQuestion: (data: { title: string; description: string; code: string; language: string; tags: string[]; bounty: number }) =>
     request<Question>('/questions', { method: 'POST', body: JSON.stringify(data) }),
 
   // Answers

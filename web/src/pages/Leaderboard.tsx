@@ -64,7 +64,7 @@ export default function Leaderboard() {
                   </div>
                 </span>
                 <span className={`lb-col-tier hide-mobile rank-${entry.tier.toLowerCase()}`}>
-                  {entry.tier}
+                  {entry.label}
                 </span>
                 <span className="lb-col-solved hide-mobile">{entry.user.stats.questionsSolved}</span>
                 <span className="lb-col-streak hide-mobile">🔥 {entry.user.stats.streak}</span>

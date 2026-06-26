@@ -26,13 +26,12 @@
   --text-accent: #a78bfa;
 
   /* Rank colors */
-  --rank-iron: #6b7280;
-  --rank-bronze: #cd7f32;
-  --rank-silver: #c0c0c0;
-  --rank-gold: #ffd700;
-  --rank-platinum: #00cec9;
-  --rank-diamond: #7c3aed;
-  --rank-radiant: linear-gradient(135deg, #f59e0b, #ef4444, #ec4899, #7c3aed);
+  --rank-beginner: #6b7280;
+  --rank-curious: #22c55e;
+  --rank-participant: #06b6d4;
+  --rank-developer: #6366f1;
+  --rank-senior: #f59e0b;
+  --rank-legend: linear-gradient(135deg, #f59e0b, #ef4444, #ec4899, #7c3aed);
 
   /* Borders & Shadows */
   --border-color: rgba(124, 58, 237, 0.15);
@@ -149,14 +148,13 @@ code, pre {
 textarea.input { resize: vertical; min-height: 100px; }
 
 /* --- Rank Badge Styles --- */
-.rank-iron { color: var(--rank-iron); }
-.rank-bronze { color: var(--rank-bronze); }
-.rank-silver { color: var(--rank-silver); }
-.rank-gold { color: var(--rank-gold); }
-.rank-platinum { color: var(--rank-platinum); }
-.rank-diamond { color: var(--rank-diamond); }
-.rank-radiant {
-  background: var(--rank-radiant); -webkit-background-clip: text;
+.rank-beginner { color: var(--rank-beginner); }
+.rank-curious { color: var(--rank-curious); }
+.rank-participant { color: var(--rank-participant); }
+.rank-developer { color: var(--rank-developer); }
+.rank-senior { color: var(--rank-senior); }
+.rank-legend {
+  background: var(--rank-legend); -webkit-background-clip: text;
   -webkit-text-fill-color: transparent; background-clip: text;
   font-weight: 900;
 }

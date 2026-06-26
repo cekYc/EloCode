@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, type User } from '../lib/api';
+import { rankFor, rankClass } from '../lib/rank';
 import { Trophy, Flame, Target, Clock, Zap, TrendingUp } from 'lucide-react';
 import './Profile.css';
 
@@ -30,7 +31,7 @@ export default function Profile() {
               <h1 className="profile-username">{user.username}</h1>
               <p className="profile-bio">{user.bio}</p>
               <div className="profile-rank-badge">
-                <span className={`rank-tier rank-${user.rank.toLowerCase()}`}>{user.rank}</span>
+                <span className={`rank-tier ${rankClass(user.rank)}`}>{user.rankLabel}</span>
                 <span className="rank-elo">{user.globalElo} Elo</span>
               </div>
             </div>
@@ -52,16 +53,16 @@ export default function Profile() {
           <h2 className="section-subtitle">Language Ratings</h2>
           <div className="lang-bars">
             {topLang.map(([lang, elo]) => {
-              const tier = getTier(elo);
+              const info = rankFor(elo);
               const pct = Math.min((elo / 3000) * 100, 100);
               return (
                 <div key={lang} className="lang-bar-row">
                   <span className="lang-label">{lang.toUpperCase()}</span>
                   <div className="lang-bar-track">
-                    <div className="lang-bar-fill" style={{ width: `${pct}%`, background: getTierColor(tier) }} />
+                    <div className="lang-bar-fill" style={{ width: `${pct}%`, background: info.colorVar }} />
                   </div>
-                  <span className={`lang-elo rank-${tier.toLowerCase()}`}>{elo}</span>
-                  <span className={`lang-tier rank-${tier.toLowerCase()}`}>{tier}</span>
+                  <span className={`lang-elo ${rankClass(info.tier)}`}>{elo}</span>
+                  <span className={`lang-tier ${rankClass(info.tier)}`}>{info.label}</span>
                 </div>
               );
             })}
@@ -82,21 +83,3 @@ function StatCard({ icon, value, label, color }: { icon: React.ReactNode; value:
   );
 }
 
-function getTier(elo: number): string {
-  if (elo >= 2400) return 'Radiant';
-  if (elo >= 2000) return 'Diamond';
-  if (elo >= 1700) return 'Platinum';
-  if (elo >= 1400) return 'Gold';
-  if (elo >= 1100) return 'Silver';
-  if (elo >= 800) return 'Bronze';
-  return 'Iron';
-}
-
-function getTierColor(tier: string): string {
-  const colors: Record<string, string> = {
-    Iron: '#6b7280', Bronze: '#cd7f32', Silver: '#c0c0c0',
-    Gold: '#ffd700', Platinum: '#00cec9', Diamond: '#7c3aed',
-    Radiant: 'linear-gradient(90deg, #f59e0b, #ef4444, #ec4899, #7c3aed)',
-  };
-  return colors[tier] || '#6b7280';
-}

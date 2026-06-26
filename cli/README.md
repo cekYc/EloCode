@@ -1,0 +1,52 @@
+# elocode CLI
+
+Push a focused code block to the EloCode arena straight from your terminal.
+The selected lines are **anonymized** (secrets redacted, identifiers masked)
+before submission, then routed to expert reviewers by language and Elo.
+
+## Build
+
+```bash
+cd cli
+go build -o elocode .
+```
+
+This produces an `elocode` binary (cross-platform Go, no runtime deps).
+
+## Usage
+
+```bash
+# Authenticate (token stored in ~/.elocode/config.json)
+elocode login --email you@example.com          # prompts for password
+# or, for scripts:
+ELOCODE_PASSWORD=… elocode login -e you@example.com -p "$ELOCODE_PASSWORD"
+
+# Preview the anonymized version without submitting
+elocode push payments.go --lines 5-11 --dry-run
+
+# Push a code block as a challenge (difficulty is assessed automatically)
+elocode push payments.go \
+  --lines 5-11 \
+  --title "DB charge connection leak" \
+  --bounty 120 \
+  --tags billing,sql,leak
+
+# Browse open challenges
+elocode list --lang go
+
+# Who am I / sign out
+elocode whoami
+elocode logout
+```
+
+## Configuration
+
+`elocode` reads `~/.elocode/config.json` and these environment overrides:
+
+| Variable           | Default                      | Purpose                          |
+| ------------------ | ---------------------------- | -------------------------------- |
+| `ELOCODE_API`      | `http://localhost:8080/api`  | Backend API base URL             |
+| `ELOCODE_WEB`      | `http://localhost:5173`      | Web app base (for printed links) |
+| `ELOCODE_PASSWORD` | —                            | Password for non-interactive login |
+
+Registration is web-only — create an account in the dashboard, then `elocode login`.

@@ -170,7 +170,6 @@ func (h *Handler) CreateQuestion(c *fiber.Ctx) error {
 		Code:        req.Code,
 		Language:    req.Language,
 		Tags:        req.Tags,
-		Difficulty:  req.Difficulty,
 		Bounty:      req.Bounty,
 	}
 
@@ -178,16 +177,25 @@ func (h *Handler) CreateQuestion(c *fiber.Ctx) error {
 	// obfuscate identifiers while preserving logical structure. Best effort —
 	// if the anonymizer service is unavailable, AnonymizedCode stays empty and
 	// the raw code is simply never substituted for non-authors (kept private).
+	// We also capture the AST metrics for difficulty assessment.
+	var ast *ASTSummary
 	if res, err := h.anonymizer.Anonymize(q.Code, q.Language, true, true, false); err != nil {
 		log.Printf("[Anonymizer] masking failed for new question (lang=%s): %v", q.Language, err)
 	} else {
 		q.AnonymizedCode = res.AnonymizedCode
+		ast = res.ASTSummary
 		log.Printf("[Anonymizer] question masked (lang=%s): %d secrets redacted, %d identifiers anonymized",
 			q.Language, res.SecretsRedacted, res.IdentifiersAnonymized)
 	}
 
+	// The system assigns difficulty (not the author): nobody can self-declare
+	// "expert" to harvest Elo.
+	q.Difficulty = inferDifficulty(q.Code, q.Language, ast)
+	log.Printf("[Difficulty] question assessed as %q (lang=%s)", q.Difficulty, q.Language)
+
 	if err := h.store.CreateQuestion(q); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		// Currently only fails on bounty/balance validation — a client error.
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	// Broadcast a privacy-sanitized copy (raw code stripped) to all clients.
@@ -307,20 +315,28 @@ func (h *Handler) AcceptAnswer(c *fiber.Ctx) error {
 	userID := c.Locals("userID").(string)
 	answerID := c.Params("answerId")
 
-	if err := h.store.AcceptAnswer(answerID, userID); err != nil {
+	outcome, err := h.store.AcceptAnswer(answerID, userID)
+	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	// Calculate and apply Elo changes
-	// In a full implementation, this would use the matchmaker package
-	log.Printf("[Elo] Answer %s accepted by user %s", answerID, userID)
+	if outcome != nil {
+		log.Printf("[Elo] answer %s accepted: solver %s %s %d→%d (%+d), bounty +%d",
+			answerID, outcome.SolverID, outcome.Language, outcome.OldElo, outcome.NewElo, outcome.EloDelta, outcome.BountyAwarded)
+
+		// Notify the solver of their reward directly.
+		h.hub.SendToUser(outcome.SolverID, models.WSEvent{
+			Type:    models.WSEventEloUpdate,
+			Payload: outcome,
+		})
+	}
 
 	h.hub.BroadcastEvent(models.WSEvent{
 		Type:    models.WSEventAnswerAccepted,
-		Payload: fiber.Map{"answerId": answerID},
+		Payload: fiber.Map{"answerId": answerID, "reward": outcome},
 	})
 
-	return c.JSON(fiber.Map{"status": "accepted"})
+	return c.JSON(fiber.Map{"status": "accepted", "reward": outcome})
 }
 
 func (h *Handler) VoteAnswer(c *fiber.Ctx) error {

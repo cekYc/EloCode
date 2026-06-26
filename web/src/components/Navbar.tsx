@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Swords, Trophy, User, LogOut, Zap, Menu, X, Shield, Radio } from 'lucide-react';
+import { Swords, Trophy, User, LogOut, Zap, Menu, X, Shield, Radio, Coins } from 'lucide-react';
 import { useState } from 'react';
 import './Navbar.css';
 
@@ -33,6 +33,9 @@ export default function Navbar() {
 
           {user ? (
             <div className="nav-user">
+              <span className="nav-balance" title="Bounty balance">
+                <Coins size={14} /> {user.tokens.toLocaleString()}
+              </span>
               <Link to={`/profile/${user.id}`} className="nav-profile" onClick={() => setMobileOpen(false)}>
                 <img src={user.avatarUrl} alt={user.username} className="nav-avatar" />
                 <span className="nav-username">{user.username}</span>

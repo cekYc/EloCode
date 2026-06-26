@@ -9,9 +9,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elocode/backend/internal/matchmaker"
 	"github.com/elocode/backend/internal/models"
 	"github.com/google/uuid"
 )
+
+// startingTokens is the bounty balance granted to every new account.
+const startingTokens = 500
 
 // In-memory store for MVP — will be replaced with PostgreSQL
 type Store struct {
@@ -55,15 +59,24 @@ func (s *Store) CreateUser(username, email, passwordHash string) (*models.User, 
 		PasswordHash: passwordHash,
 		AvatarURL:    fmt.Sprintf("https://api.dicebear.com/9.x/identicon/svg?seed=%s", username),
 		EloRatings:   make(map[string]int),
-		GlobalElo:    1200,
-		Rank:         models.RankSilver,
+		GlobalElo:    matchmaker.DefaultElo,
+		Tokens:       startingTokens,
 		Stats:        models.UserStats{},
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}
+	setUserRank(user)
 
 	s.users[user.ID] = user
 	return user, nil
+}
+
+// setUserRank refreshes a user's tier, division, and label from their global Elo.
+func setUserRank(u *models.User) {
+	tier, div := models.RankFor(u.GlobalElo)
+	u.Rank = tier
+	u.Division = div
+	u.RankLabel = models.RankLabel(u.GlobalElo)
 }
 
 func (s *Store) GetUserByID(id string) (*models.User, error) {
@@ -100,6 +113,12 @@ func (s *Store) GetAllUsers() []*models.User {
 func (s *Store) UpdateUserElo(userID, language string, newElo int, delta int, reason, relatedID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.updateUserEloLocked(userID, language, newElo, delta, reason, relatedID)
+}
+
+// updateUserEloLocked applies an Elo change and records history.
+// The caller must already hold s.mu.
+func (s *Store) updateUserEloLocked(userID, language string, newElo int, delta int, reason, relatedID string) error {
 	u, ok := s.users[userID]
 	if !ok {
 		return fmt.Errorf("user not found")
@@ -118,7 +137,7 @@ func (s *Store) UpdateUserElo(userID, language string, newElo int, delta int, re
 	if count > 0 {
 		u.GlobalElo = total / count
 	}
-	u.Rank = models.GetRankTier(u.GlobalElo)
+	setUserRank(u)
 	u.UpdatedAt = time.Now()
 
 	s.eloHistory = append(s.eloHistory, models.EloChange{
@@ -141,6 +160,20 @@ func (s *Store) UpdateUserElo(userID, language string, newElo int, delta int, re
 func (s *Store) CreateQuestion(q *models.Question) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// Escrow the bounty from the author's balance up front; it's released to
+	// the solver when an answer is accepted.
+	if q.Bounty > 0 {
+		author, ok := s.users[q.AuthorID]
+		if !ok {
+			return fmt.Errorf("author not found")
+		}
+		if author.Tokens < q.Bounty {
+			return fmt.Errorf("insufficient balance: bounty of %d exceeds your %d tokens", q.Bounty, author.Tokens)
+		}
+		author.Tokens -= q.Bounty
+	}
+
 	q.ID = uuid.New().String()
 	q.CreatedAt = time.Now()
 	q.UpdatedAt = time.Now()
@@ -275,25 +308,44 @@ func (s *Store) CreateAnswer(a *models.Answer) error {
 	return nil
 }
 
-func (s *Store) AcceptAnswer(answerID, userID string) error {
+// AcceptOutcome describes the rewards applied when an answer is accepted.
+type AcceptOutcome struct {
+	SolverID      string `json:"solverId"`
+	Language      string `json:"language"`
+	OldElo        int    `json:"oldElo"`
+	NewElo        int    `json:"newElo"`
+	EloDelta      int    `json:"eloDelta"`
+	BountyAwarded int    `json:"bountyAwarded"`
+	QuestionID    string `json:"questionId"`
+	AnswerID      string `json:"answerId"`
+}
+
+// AcceptAnswer marks an answer accepted, solves the question, and rewards the
+// solver with Elo (by language + difficulty), the bounty, and a solved stat.
+// Returns the applied rewards, or a nil outcome when nothing was awarded
+// (e.g. the author accepted their own answer).
+func (s *Store) AcceptAnswer(answerID, userID string) (*AcceptOutcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	answer, ok := s.answers[answerID]
 	if !ok {
-		return fmt.Errorf("answer not found")
+		return nil, fmt.Errorf("answer not found")
 	}
 
 	q, ok := s.questions[answer.QuestionID]
 	if !ok {
-		return fmt.Errorf("question not found")
+		return nil, fmt.Errorf("question not found")
 	}
 
 	if q.AuthorID != userID {
-		return fmt.Errorf("only question author can accept answers")
+		return nil, fmt.Errorf("only question author can accept answers")
+	}
+	if q.Status == models.StatusSolved {
+		return nil, fmt.Errorf("question already solved")
 	}
 
-	// Unaccept previous
+	// Unaccept previous answers on this question
 	for _, a := range s.answers {
 		if a.QuestionID == answer.QuestionID {
 			a.IsAccepted = false
@@ -304,7 +356,76 @@ func (s *Store) AcceptAnswer(answerID, userID string) error {
 	q.Status = models.StatusSolved
 	q.UpdatedAt = time.Now()
 
-	return nil
+	// Reward the solver. Self-accepts (author answering their own question)
+	// earn nothing.
+	solver, ok := s.users[answer.AuthorID]
+	if !ok || solver.ID == q.AuthorID {
+		return nil, nil
+	}
+
+	diffElo := matchmaker.DifficultyToElo(string(q.Difficulty))
+	if _, rated := solver.EloRatings[q.Language]; !rated {
+		// Seed the baseline so the first solve in a language records a
+		// consistent oldElo in the history (not 0).
+		solver.EloRatings[q.Language] = matchmaker.DefaultElo
+	}
+	oldElo := solver.EloRatings[q.Language]
+	baseDelta := matchmaker.CalculateEloChange(oldElo, diffElo, 1.0, solver.Stats.QuestionsSolved)
+
+	// Anti-farm: scale the Elo award down (bounty is unaffected).
+	pairFactor := s.pairDiminishingFactor(q.AuthorID, answer.AuthorID, answer.ID)
+	engagementFactor := s.engagementFactor(q, answer)
+	delta := int(math.Round(float64(baseDelta) * pairFactor * engagementFactor))
+	newElo := oldElo + delta
+
+	_ = s.updateUserEloLocked(answer.AuthorID, q.Language, newElo, delta, "answer_accepted", q.ID)
+
+	solver.Stats.QuestionsSolved++
+	solver.Stats.BountyEarned += q.Bounty
+	solver.Tokens += q.Bounty // release the escrowed bounty to the solver
+
+	return &AcceptOutcome{
+		SolverID:      solver.ID,
+		Language:      q.Language,
+		OldElo:        oldElo,
+		NewElo:        newElo,
+		EloDelta:      delta,
+		BountyAwarded: q.Bounty,
+		QuestionID:    q.ID,
+		AnswerID:      answerID,
+	}, nil
+}
+
+// pairDiminishingFactor returns a multiplier (≤1) that shrinks the Elo reward
+// when the same asker→solver pair repeatedly trades accepted answers — the
+// signature of two-account collusion. Caller must hold s.mu.
+func (s *Store) pairDiminishingFactor(askerID, solverID, currentAnswerID string) float64 {
+	prior := 0
+	for _, a := range s.answers {
+		if a.ID == currentAnswerID || !a.IsAccepted || a.AuthorID != solverID {
+			continue
+		}
+		if qa, ok := s.questions[a.QuestionID]; ok && qa.AuthorID == askerID {
+			prior++
+		}
+	}
+	return 1.0 / float64(1+prior) // 1, 1/2, 1/3, …
+}
+
+// engagementFactor returns 1.0 when a question shows genuine third-party
+// interest, otherwise 0.5 — discouraging silent self-dealing. Caller must hold s.mu.
+func (s *Store) engagementFactor(q *models.Question, accepted *models.Answer) float64 {
+	answerers := make(map[string]bool)
+	for _, a := range s.answers {
+		if a.QuestionID == q.ID {
+			answerers[a.AuthorID] = true
+		}
+	}
+	netVotes := accepted.Upvotes - accepted.Downvotes
+	if len(answerers) >= 2 || netVotes >= 1 || q.ViewCount >= 15 {
+		return 1.0
+	}
+	return 0.5
 }
 
 func (s *Store) VoteAnswer(answerID string, upvote bool) error {
@@ -354,12 +475,15 @@ func (s *Store) GetLeaderboard(language string, limit int) []models.LeaderboardE
 
 	result := make([]models.LeaderboardEntry, len(entries))
 	for i, e := range entries {
+		tier, div := models.RankFor(e.elo)
 		result[i] = models.LeaderboardEntry{
 			Rank:     i + 1,
 			User:     e.user,
 			Elo:      e.elo,
 			Language: language,
-			Tier:     models.GetRankTier(e.elo),
+			Tier:     tier,
+			Division: div,
+			Label:    models.RankLabel(e.elo),
 		}
 	}
 	return result
@@ -454,6 +578,7 @@ func (s *Store) seedData() {
 			AvatarURL:    fmt.Sprintf("https://api.dicebear.com/9.x/identicon/svg?seed=%s", u.username),
 			Bio:          u.bio,
 			EloRatings:   u.elos,
+			Tokens:       5000,
 			Stats:        u.stats,
 			CreatedAt:    time.Now().Add(-time.Duration(len(u.username)) * 24 * time.Hour),
 			UpdatedAt:    time.Now(),
@@ -467,7 +592,7 @@ func (s *Store) seedData() {
 			count++
 		}
 		user.GlobalElo = total / count
-		user.Rank = models.GetRankTier(user.GlobalElo)
+		setUserRank(user)
 
 		s.users[user.ID] = user
 	}

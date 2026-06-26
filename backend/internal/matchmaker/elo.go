@@ -8,12 +8,14 @@ import (
 // Adapted for code review context: question difficulty affects K-factor
 
 const (
-	BaseKFactor   = 32.0
-	MinKFactor    = 10.0
-	MaxKFactor    = 64.0
-	DefaultElo    = 1200
-	MinElo        = 100
-	MaxElo        = 3500
+	BaseKFactor = 32.0
+	MinKFactor  = 10.0
+	MaxKFactor  = 64.0
+	// DefaultElo is the baseline rating for a new account / unrated language.
+	// Set so new users start in the Beginner tier and climb.
+	DefaultElo = 800
+	MinElo     = 100
+	MaxElo     = 3500
 )
 
 // CalculateEloChange computes the Elo delta for a solver

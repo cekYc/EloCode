@@ -32,6 +32,11 @@ func main() {
 		AppName:      "EloCode API",
 		ServerHeader: "EloCode",
 		BodyLimit:    10 * 1024 * 1024, // 10MB
+		// Return immutable copies from c.Params/c.Query/etc. Without this,
+		// strings like a question ID read via c.Params and stored (e.g. on an
+		// Answer) point into Fiber's reused buffer and get corrupted by later
+		// requests.
+		Immutable: true,
 	})
 
 	// Middleware
