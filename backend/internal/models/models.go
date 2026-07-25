@@ -148,6 +148,8 @@ type Question struct {
 	AnswerCount    int             `json:"answerCount"`
 	ViewCount      int             `json:"viewCount"`
 	Answers        []Answer        `json:"answers,omitempty"`
+	MatchedExpertID string         `json:"matchedExpertId,omitempty"`
+	MatchedAt      *time.Time      `json:"matchedAt,omitempty"`
 	CreatedAt      time.Time       `json:"createdAt"`
 	UpdatedAt      time.Time       `json:"updatedAt"`
 	ExpiresAt      *time.Time      `json:"expiresAt,omitempty"`
@@ -203,6 +205,9 @@ const (
 	WSEventNotification   WSEventType = "notification"
 	WSEventExpertMatched  WSEventType = "expert_matched"
 	WSEventQueueUpdate    WSEventType = "queue_update"
+	WSEventExpertRouted   WSEventType = "expert_routed"
+	WSEventQuestionExpired WSEventType = "question_expired"
+	WSEventHeartbeat      WSEventType = "heartbeat"
 )
 
 type WSEvent struct {

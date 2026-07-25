@@ -144,120 +144,146 @@ export default function Anonymizer() {
           </div>
         </div>
 
-        <div className="anon-layout">
-          {/* Left: Input */}
-          <div className="anon-panel">
-            <div className="anon-panel-header">
-              <h3><Code2 size={18} /> Source Code</h3>
-              <div className="anon-lang-select">
-                <select value={language} onChange={e => loadSample(e.target.value)} className="input" style={{ width: 'auto', padding: '6px 12px' }}>
-                  {LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-                </select>
+        {!result ? (
+          <div className="anon-layout">
+            {/* Input Form */}
+            <div className="anon-panel" style={{ gridColumn: '1 / -1' }}>
+              <div className="anon-panel-header">
+                <h3><Code2 size={18} /> Source Code</h3>
+                <div className="anon-lang-select">
+                  <select value={language} onChange={e => loadSample(e.target.value)} className="input" style={{ width: 'auto', padding: '6px 12px' }}>
+                    {LANGUAGES.map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+                  </select>
+                </div>
+              </div>
+              <textarea
+                className="anon-editor"
+                value={code}
+                onChange={e => setCode(e.target.value)}
+                spellCheck={false}
+                placeholder="Paste your code here..."
+              />
+              <div className="anon-config">
+                <label className="anon-toggle">
+                  <input type="checkbox" checked={config.redact_secrets} onChange={e => setConfig({ ...config, redact_secrets: e.target.checked })} />
+                  <span className="toggle-label">🔒 Redact Secrets</span>
+                </label>
+                <label className="anon-toggle">
+                  <input type="checkbox" checked={config.anonymize_names} onChange={e => setConfig({ ...config, anonymize_names: e.target.checked })} />
+                  <span className="toggle-label">🎭 Anonymize Names</span>
+                </label>
+                <label className="anon-toggle">
+                  <input type="checkbox" checked={config.strip_comments} onChange={e => setConfig({ ...config, strip_comments: e.target.checked })} />
+                  <span className="toggle-label">💬 Strip Comments</span>
+                </label>
+              </div>
+
+              {error && (
+                <div className="anon-error">
+                  <AlertTriangle size={16} /> {error}
+                </div>
+              )}
+
+              <button className="btn btn-primary btn-lg anon-run-btn" onClick={handleAnonymize} disabled={loading || !code.trim()}>
+                <Zap size={18} /> {loading ? 'Anonymizing...' : 'Anonymize Code'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="anon-results animate-fade-in">
+            <div className="anon-results-header">
+              <button className="btn btn-ghost" onClick={() => setResult(null)}>
+                &larr; Back to Editor
+              </button>
+              <button className="btn btn-primary" onClick={() => navigator.clipboard.writeText(result.anonymized_code)}>
+                <CheckCircle size={16} /> Copy Anonymized
+              </button>
+            </div>
+
+            <div className="anon-diff-layout">
+              {/* Left: Original */}
+              <div className="anon-panel">
+                <div className="anon-panel-header">
+                  <h3><Eye size={18} /> Original Code</h3>
+                </div>
+                <div className="anon-diff-content">
+                  {code.split('\n').map((line, i) => {
+                    const anonLine = result.anonymized_code.split('\n')[i] ?? '';
+                    const changed = line !== anonLine;
+                    return (
+                      <div key={i} className={`diff-line ${changed ? 'diff-removed' : ''}`}>
+                        <span className="diff-ln">{i + 1}</span>
+                        <span className="diff-code">{line || ' '}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right: Anonymized */}
+              <div className="anon-panel">
+                <div className="anon-panel-header">
+                  <h3><Shield size={18} /> Anonymized Code</h3>
+                </div>
+                <div className="anon-diff-content">
+                  {result.anonymized_code.split('\n').map((line, i) => {
+                    const origLine = code.split('\n')[i] ?? '';
+                    const changed = line !== origLine;
+                    return (
+                      <div key={i} className={`diff-line ${changed ? 'diff-added' : ''}`}>
+                        <span className="diff-ln">{i + 1}</span>
+                        <span className="diff-code">{line || ' '}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-            <textarea
-              className="anon-editor"
-              value={code}
-              onChange={e => setCode(e.target.value)}
-              spellCheck={false}
-              placeholder="Paste your code here..."
-            />
 
-            {/* Config Toggles */}
-            <div className="anon-config">
-              <label className="anon-toggle">
-                <input type="checkbox" checked={config.redact_secrets} onChange={e => setConfig({ ...config, redact_secrets: e.target.checked })} />
-                <span className="toggle-label">🔒 Redact Secrets</span>
-              </label>
-              <label className="anon-toggle">
-                <input type="checkbox" checked={config.anonymize_names} onChange={e => setConfig({ ...config, anonymize_names: e.target.checked })} />
-                <span className="toggle-label">🎭 Anonymize Names</span>
-              </label>
-              <label className="anon-toggle">
-                <input type="checkbox" checked={config.strip_comments} onChange={e => setConfig({ ...config, strip_comments: e.target.checked })} />
-                <span className="toggle-label">💬 Strip Comments</span>
-              </label>
-            </div>
-
-            <button className="btn btn-primary btn-lg anon-run-btn" onClick={handleAnonymize} disabled={loading || !code.trim()}>
-              <Zap size={18} /> {loading ? 'Anonymizing...' : 'Anonymize Code'}
-            </button>
-          </div>
-
-          {/* Right: Output */}
-          <div className="anon-panel">
-            <div className="anon-panel-header">
-              <h3><FileCode size={18} /> {showOriginal ? 'Original' : 'Anonymized'} Output</h3>
-              {result && (
-                <button className="btn btn-ghost btn-sm" onClick={() => setShowOriginal(!showOriginal)}>
-                  {showOriginal ? <><Eye size={14} /> Show Anonymized</> : <><EyeOff size={14} /> Show Original</>}
-                </button>
+            <div className="anon-stats glass-card" style={{ marginTop: 20 }}>
+              <div className="anon-stat-item">
+                <span className="anon-stat-icon">🔒</span>
+                <span className="anon-stat-value">{result.secrets_redacted}</span>
+                <span className="anon-stat-label">Secrets Redacted</span>
+              </div>
+              <div className="anon-stat-item">
+                <span className="anon-stat-icon">🎭</span>
+                <span className="anon-stat-value">{result.identifiers_anonymized}</span>
+                <span className="anon-stat-label">Names Anonymized</span>
+              </div>
+              {result.ast_summary && (
+                <>
+                  <div className="anon-stat-item">
+                    <span className="anon-stat-icon">ƒ</span>
+                    <span className="anon-stat-value">{result.ast_summary.functions}</span>
+                    <span className="anon-stat-label">Functions</span>
+                  </div>
+                  <div className="anon-stat-item">
+                    <span className="anon-stat-icon">T</span>
+                    <span className="anon-stat-value">{result.ast_summary.types}</span>
+                    <span className="anon-stat-label">Types</span>
+                  </div>
+                  <div className="anon-stat-item">
+                    <span className="anon-stat-icon">V</span>
+                    <span className="anon-stat-value">{result.ast_summary.variables}</span>
+                    <span className="anon-stat-label">Variables</span>
+                  </div>
+                </>
               )}
             </div>
 
-            {error && (
-              <div className="anon-error">
-                <AlertTriangle size={16} /> {error}
-              </div>
-            )}
-
-            {result ? (
-              <>
-                <pre className="anon-output">{showOriginal ? code : result.anonymized_code}</pre>
-
-                {/* Stats */}
-                <div className="anon-stats">
-                  <div className="anon-stat-item">
-                    <span className="anon-stat-icon">🔒</span>
-                    <span className="anon-stat-value">{result.secrets_redacted}</span>
-                    <span className="anon-stat-label">Secrets Redacted</span>
-                  </div>
-                  <div className="anon-stat-item">
-                    <span className="anon-stat-icon">🎭</span>
-                    <span className="anon-stat-value">{result.identifiers_anonymized}</span>
-                    <span className="anon-stat-label">Names Anonymized</span>
-                  </div>
-                  <div className="anon-stat-item">
-                    <span className="anon-stat-icon">🌳</span>
-                    <span className="anon-stat-value">{result.ast_parsed ? '✓' : '✗'}</span>
-                    <span className="anon-stat-label">AST Parsed</span>
-                  </div>
-                  {result.ast_summary && (
-                    <>
-                      <div className="anon-stat-item">
-                        <span className="anon-stat-icon">ƒ</span>
-                        <span className="anon-stat-value">{result.ast_summary.functions}</span>
-                        <span className="anon-stat-label">Functions</span>
-                      </div>
-                      <div className="anon-stat-item">
-                        <span className="anon-stat-icon">T</span>
-                        <span className="anon-stat-value">{result.ast_summary.types}</span>
-                        <span className="anon-stat-label">Types</span>
-                      </div>
-                    </>
-                  )}
+            {result.secret_categories.length > 0 && (
+              <div className="anon-categories glass-card" style={{ marginTop: 20 }}>
+                <h4>Detected Secret Types:</h4>
+                <div className="anon-category-tags">
+                  {result.secret_categories.map(c => (
+                    <span key={c} className="badge badge-warning">{c.replace(/_/g, ' ')}</span>
+                  ))}
                 </div>
-
-                {result.secret_categories.length > 0 && (
-                  <div className="anon-categories">
-                    <h4>Detected Secret Types:</h4>
-                    <div className="anon-category-tags">
-                      {result.secret_categories.map(c => (
-                        <span key={c} className="badge badge-warning">{c.replace(/_/g, ' ')}</span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="anon-placeholder">
-                <Shield size={48} className="anon-placeholder-icon" />
-                <p>Paste your code and click <strong>Anonymize</strong> to see the magic.</p>
-                <p className="anon-placeholder-sub">Secrets will be redacted. Business logic names will be masked. Code structure stays intact.</p>
               </div>
             )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

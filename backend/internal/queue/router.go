@@ -19,18 +19,24 @@ type Broadcaster interface {
 
 // MatchResult records a completed expert-question match.
 type MatchResult struct {
-	QuestionID        string    `json:"questionId"`
-	ExpertID          string    `json:"expertId"`
-	ExpertUsername     string    `json:"expertUsername"`
-	MatchScore        float64   `json:"matchScore"`
-	EstResponseSecs   int       `json:"estimatedResponseSeconds"`
-	MatchedAt         time.Time `json:"matchedAt"`
+	QuestionID      string    `json:"questionId"`
+	AuthorID        string    `json:"authorId"`
+	ExpertID        string    `json:"expertId"`
+	ExpertUsername   string    `json:"expertUsername"`
+	Language        string    `json:"language"`
+	Difficulty      string    `json:"difficulty"`
+	MatchScore      float64   `json:"matchScore"`
+	EstResponseSecs int       `json:"estimatedResponseSeconds"`
+	MatchedAt       time.Time `json:"matchedAt"`
 }
 
-// Router is the main matchmaking routing engine.
+// Router is the main matchmaking routing engine. It supports dual-mode
+// operation: in-memory queue (always on) + optional Redis Streams for
+// distributed event routing.
 type Router struct {
 	Queue       *MatchmakerQueue
 	Pool        *ExpertPool
+	Redis       *RedisStreamClient // nil when Redis is not configured
 	History     []MatchResult
 	broadcaster Broadcaster
 	mu          sync.RWMutex
@@ -39,13 +45,36 @@ type Router struct {
 
 // NewRouter creates a Router with fresh queue and pool. The broadcaster is used
 // to push real-time match events over WebSocket; it may be nil for tests.
-func NewRouter(broadcaster Broadcaster) *Router {
-	return &Router{
+// The redis parameter is optional — pass nil to use in-memory only mode.
+func NewRouter(broadcaster Broadcaster, redis *RedisStreamClient) *Router {
+	r := &Router{
 		Queue:       NewMatchmakerQueue(),
 		Pool:        NewExpertPool(),
+		Redis:       redis,
 		History:     make([]MatchResult, 0),
 		broadcaster: broadcaster,
 		stopCh:      make(chan struct{}),
+	}
+
+	if redis != nil {
+		log.Println("[Router] Redis Streams enabled — dual-mode (in-memory + Redis)")
+	} else {
+		log.Println("[Router] Redis not configured — in-memory only mode")
+	}
+
+	return r
+}
+
+// EnqueueQuestion adds an item to the in-memory queue AND publishes to Redis
+// Streams (if configured). This ensures the item is available in both systems.
+func (r *Router) EnqueueQuestion(item *QueueItem) {
+	r.Queue.Enqueue(item)
+
+	// Also publish to Redis Streams for distributed consumers
+	if r.Redis != nil {
+		if err := r.Redis.PublishQuestion(item); err != nil {
+			log.Printf("[Router] Redis publish failed (in-memory only): %v", err)
+		}
 	}
 }
 
@@ -96,13 +125,17 @@ func (r *Router) ProcessQueue() []MatchResult {
 		}
 		r.Pool.SetBusy(expert.UserID)
 
+		matchTime := time.Now()
 		result := MatchResult{
 			QuestionID:      item.QuestionID,
+			AuthorID:        item.AuthorID,
 			ExpertID:        expert.UserID,
 			ExpertUsername:   expert.Username,
+			Language:        item.Language,
+			Difficulty:      item.Difficulty,
 			MatchScore:      score,
 			EstResponseSecs: estimateResponseTime(item.Difficulty),
-			MatchedAt:       time.Now(),
+			MatchedAt:       matchTime,
 		}
 
 		r.mu.Lock()
@@ -110,8 +143,8 @@ func (r *Router) ProcessQueue() []MatchResult {
 		r.mu.Unlock()
 
 		results = append(results, result)
-		log.Printf("[Router] matched question=%s to expert=%s (score=%.2f)",
-			item.QuestionID, expert.UserID, score)
+		log.Printf("[Router] Matched question=%s → expert=%s (score=%.2f, lang=%s, diff=%s)",
+			item.QuestionID, expert.Username, score, item.Language, item.Difficulty)
 
 		r.broadcastMatch(item, result)
 	}
@@ -119,30 +152,46 @@ func (r *Router) ProcessQueue() []MatchResult {
 	return results
 }
 
-// broadcastMatch pushes real-time events for a completed match: a global
-// queue/match update for dashboards, plus a direct notification to the
-// matched expert.
+// broadcastMatch pushes real-time events for a completed match:
+// 1. Global queue update for dashboards (WSEventExpertMatched)
+// 2. Direct notification to the matched expert (WSEventExpertRouted)
+// 3. Notification to the question author (WSEventNotification)
 func (r *Router) broadcastMatch(item *QueueItem, result MatchResult) {
 	if r.broadcaster == nil {
 		return
 	}
 
+	// 1. Global broadcast for all dashboard viewers
 	r.broadcaster.BroadcastEvent(models.WSEvent{
 		Type:    models.WSEventExpertMatched,
 		Payload: result,
 	})
 
+	// 2. Direct push to the matched expert — "You've been assigned a question"
 	r.broadcaster.SendToUser(result.ExpertID, models.WSEvent{
-		Type: models.WSEventNotification,
+		Type: models.WSEventExpertRouted,
 		Payload: map[string]interface{}{
-			"kind":            "matched",
 			"questionId":      item.QuestionID,
 			"language":        item.Language,
 			"difficulty":      item.Difficulty,
 			"bounty":          item.Bounty,
 			"matchScore":      result.MatchScore,
 			"estResponseSecs": result.EstResponseSecs,
-			"message":         "You've been matched to a new question",
+			"message":         "Yeni bir soru size yönlendirildi!",
+		},
+	})
+
+	// 3. Notify the question author — "Your question found an expert"
+	r.broadcaster.SendToUser(item.AuthorID, models.WSEvent{
+		Type: models.WSEventNotification,
+		Payload: map[string]interface{}{
+			"kind":            "expert_found",
+			"questionId":      item.QuestionID,
+			"expertId":        result.ExpertID,
+			"expertUsername":   result.ExpertUsername,
+			"matchScore":      result.MatchScore,
+			"estResponseSecs": result.EstResponseSecs,
+			"message":         "Sorunuz bir uzmana yönlendirildi!",
 		},
 	})
 }
@@ -196,6 +245,14 @@ func (r *Router) MatchesToday() int {
 		}
 	}
 	return count
+}
+
+// GetRedisStats returns Redis Stream statistics, or nil if Redis is not configured.
+func (r *Router) GetRedisStats() map[string]int64 {
+	if r.Redis == nil {
+		return nil
+	}
+	return r.Redis.GetStreamStats()
 }
 
 // estimateResponseTime returns an estimated response time in seconds based on difficulty.

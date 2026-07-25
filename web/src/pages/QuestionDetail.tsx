@@ -77,6 +77,14 @@ export default function QuestionDetail() {
             )}
             <span><Clock size={14} /> {timeAgo(question.createdAt)}</span>
             <span><Eye size={14} /> {question.viewCount} views</span>
+            {question.matchedExpert && (
+              <span className="qd-matched-expert">
+                <span className="badge badge-primary">Eşleşen Uzman: {question.matchedExpert.username}</span>
+              </span>
+            )}
+            {question.matchedAt && (
+              <span className="qd-matched-time"><Clock size={14} /> Eşleşme: {timeAgo(question.matchedAt)}</span>
+            )}
           </div>
           {question.description && <p className="qd-desc">{question.description}</p>}
           <div className="qd-tags">{question.tags?.map(t => <span key={t} className="badge">{t}</span>)}</div>
@@ -111,7 +119,10 @@ export default function QuestionDetail() {
 
               {viewingAnon && (
                 <div className="qd-anon-note">
-                  <Shield size={13} /> Secrets redacted &amp; identifiers masked — logic preserved.
+                  <Shield size={13} /> 🔒 Bu kod gizlilik için anonimleştirilmiştir. Mantık korundu.
+                  <span className="qd-diff-badge" title="Tahmini gizlenen hassas veri">
+                    <Lock size={12} /> Hassas veriler gizlendi
+                  </span>
                 </div>
               )}
 

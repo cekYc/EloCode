@@ -52,7 +52,6 @@ pub struct IdentifierInfo {
     pub line: usize,
 }
 
-/// AST summary produced by regex-based analysis
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AstSummary {
     pub total_identifiers: usize,
@@ -60,6 +59,10 @@ pub struct AstSummary {
     pub types: usize,
     pub variables: usize,
     pub comments_stripped: usize,
+    #[serde(default)]
+    pub max_depth: usize,
+    #[serde(default)]
+    pub cyclomatic_complexity: usize,
 }
 
 lazy_static! {
@@ -75,6 +78,11 @@ lazy_static! {
         ("c",          Regex::new(r"\b\w+\s+(\w+)\s*\([^)]*\)\s*\{").unwrap()),
         ("c++",        Regex::new(r"\b\w+(?:::\w+)*\s+(\w+)\s*\([^)]*\)\s*\{").unwrap()),
         ("java",       Regex::new(r"(?:public|private|protected|static|\s)+\s+\w+\s+(\w+)\s*\(").unwrap()),
+        // Add methods
+        ("python",     Regex::new(r"async\s+def\s+(\w+)\s*\(").unwrap()),
+        ("javascript", Regex::new(r"(?:get|set)\s+(\w+)\s*\(").unwrap()),
+        ("typescript", Regex::new(r"(?:public|private|protected)?\s*(?:get|set)\s+(\w+)\s*\(").unwrap()),
+        ("rust",       Regex::new(r"pub\s+(?:async\s+)?fn\s+(\w+)\s*[<(]").unwrap()),
     ];
 
     // Type/struct/class declarations
@@ -100,6 +108,24 @@ lazy_static! {
         ("c",          Regex::new(r"\b(?:int|char|float|double|long|short|unsigned|void|size_t)\s+(\w+)\s*[;=]").unwrap()),
         ("c++",        Regex::new(r"\b(?:int|char|float|double|long|short|unsigned|auto|std::\w+)\s+(\w+)\s*[;=({]").unwrap()),
         ("java",       Regex::new(r"\b(?:int|long|double|float|String|boolean|char|byte|var)\s+(\w+)\s*[;=]").unwrap()),
+    ];
+
+    // Decorators/attributes
+    static ref DECORATOR_PATTERNS: Vec<(&'static str, Regex)> = vec![
+        ("python",     Regex::new(r"@(\w+)").unwrap()),
+        ("typescript", Regex::new(r"@(\w+)").unwrap()),
+        ("java",       Regex::new(r"@(\w+)").unwrap()),
+        ("rust",       Regex::new(r"#\[(\w+)[^\]]*\]").unwrap()),
+    ];
+
+    // Imports
+    static ref IMPORT_PATTERNS: Vec<(&'static str, Regex)> = vec![
+        ("python",     Regex::new(r"import\s+(\w+)").unwrap()),
+        ("python",     Regex::new(r"from\s+\w+\s+import\s+(\w+)").unwrap()),
+        ("javascript", Regex::new(r"import\s+(?:\{\s*)?(\w+)").unwrap()),
+        ("typescript", Regex::new(r"import\s+(?:\{\s*)?(\w+)").unwrap()),
+        ("go",         Regex::new(r#"import\s+(?:[a-zA-Z0-9_]+\s+)?["']([^"']+)["']"#).unwrap()),
+        ("rust",       Regex::new(r"use\s+(?:[^:]+::)*(\w+)").unwrap()),
     ];
 
     // Comment patterns for stripping
@@ -155,6 +181,38 @@ pub fn extract_identifiers(source: &str, lang: SupportedLanguage) -> Vec<Identif
                     identifiers.push(IdentifierInfo {
                         name: m.as_str().to_string(),
                         category: NameCategory::Variable,
+                        line,
+                    });
+                }
+            }
+        }
+    }
+
+    // Extract decorator names
+    for (pattern_lang, pattern) in DECORATOR_PATTERNS.iter() {
+        if matches_language(pattern_lang, lang_name) {
+            for cap in pattern.captures_iter(source) {
+                if let Some(m) = cap.get(1) {
+                    let line = source[..m.start()].matches('\n').count() + 1;
+                    identifiers.push(IdentifierInfo {
+                        name: m.as_str().to_string(),
+                        category: NameCategory::Function,
+                        line,
+                    });
+                }
+            }
+        }
+    }
+
+    // Extract import names (treat as variables or types for simplicity)
+    for (pattern_lang, pattern) in IMPORT_PATTERNS.iter() {
+        if matches_language(pattern_lang, lang_name) {
+            for cap in pattern.captures_iter(source) {
+                if let Some(m) = cap.get(1) {
+                    let line = source[..m.start()].matches('\n').count() + 1;
+                    identifiers.push(IdentifierInfo {
+                        name: m.as_str().to_string(),
+                        category: NameCategory::Package,
                         line,
                     });
                 }
@@ -228,7 +286,6 @@ pub fn anonymize_identifiers(
     (anonymized, identifiers)
 }
 
-/// Produce an analysis summary
 pub fn analyze(source: &str, lang: SupportedLanguage) -> AstSummary {
     let identifiers = extract_identifiers(source, lang);
     let funcs = identifiers.iter().filter(|i| matches!(i.category, NameCategory::Function)).count();
@@ -241,7 +298,43 @@ pub fn analyze(source: &str, lang: SupportedLanguage) -> AstSummary {
         types,
         variables: vars,
         comments_stripped: 0,
+        max_depth: estimate_depth(source),
+        cyclomatic_complexity: estimate_complexity(source),
     }
+}
+
+pub fn estimate_depth(source: &str) -> usize {
+    let mut current_depth = 0;
+    let mut max_depth = 0;
+    for c in source.chars() {
+        if c == '{' {
+            current_depth += 1;
+            if current_depth > max_depth {
+                max_depth = current_depth;
+            }
+        } else if c == '}' && current_depth > 0 {
+            current_depth -= 1;
+        }
+    }
+    max_depth
+}
+
+pub fn estimate_complexity(source: &str) -> usize {
+    let mut complexity = 0;
+    let patterns = ["if ", "else if ", "for ", "while ", "switch ", "match ", "case ", "catch ", "loop "];
+    for line in source.lines() {
+        let trimmed = line.trim();
+        for p in &patterns {
+            if trimmed.starts_with(p) || trimmed.contains(&format!(" {} ", p.trim())) {
+                complexity += 1;
+            }
+        }
+    }
+    // Add 1 for base complexity if source is not empty
+    if !source.trim().is_empty() {
+        complexity += 1;
+    }
+    complexity
 }
 
 #[cfg(test)]

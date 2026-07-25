@@ -206,8 +206,8 @@ func (h *Handler) CreateQuestion(c *fiber.Ctx) error {
 		Payload: sanitizeQuestion(q, ""),
 	})
 
-	// Enqueue for matchmaking
-	h.queue.Queue.Enqueue(&queue.QueueItem{
+	// Enqueue for matchmaking (in-memory + Redis Streams if configured)
+	h.queue.EnqueueQuestion(&queue.QueueItem{
 		QuestionID: q.ID,
 		AuthorID:   userID,
 		Language:   q.Language,
@@ -461,6 +461,7 @@ func (h *Handler) GetQueueStatus(c *fiber.Ctx) error {
 		"items":          h.queue.Queue.GetAllItems(),
 		"experts":        h.queue.Pool.GetAllExperts(),
 		"matchesToday":   h.queue.MatchesToday(),
+		"redisStreams":   h.queue.GetRedisStats(),
 	})
 }
 

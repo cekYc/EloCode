@@ -22,7 +22,20 @@ func main() {
 	hub := ws.NewHub()
 	go hub.Run()
 
-	router := queue.NewRouter(hub)
+	// Initialize Redis Streams (optional — graceful fallback to in-memory)
+	var redisClient *queue.RedisStreamClient
+	if redisURL := os.Getenv("REDIS_URL"); redisURL != "" {
+		var err error
+		redisClient, err = queue.NewRedisStreamClient(redisURL)
+		if err != nil {
+			log.Printf("⚠️  Redis connection failed: %v (continuing without Redis)", err)
+			redisClient = nil
+		}
+	} else {
+		log.Println("ℹ️  REDIS_URL not set — running in in-memory only mode")
+	}
+
+	router := queue.NewRouter(hub, redisClient)
 	go router.AutoMatch()
 
 	handler := api.NewHandler(store, hub, router)
@@ -54,10 +67,19 @@ func main() {
 
 	// Health check
 	app.Get("/health", func(c *fiber.Ctx) error {
+		redisStatus := "disabled"
+		if redisClient != nil && redisClient.Ping() {
+			redisStatus = "connected"
+		} else if redisClient != nil {
+			redisStatus = "disconnected"
+		}
+
 		return c.JSON(fiber.Map{
 			"status":  "ok",
 			"service": "elocode-api",
-			"version": "0.1.0",
+			"version": "0.2.0",
+			"redis":   redisStatus,
+			"online":  hub.GetOnlineCount(),
 		})
 	})
 

@@ -84,3 +84,36 @@
 .anon-placeholder-icon { opacity: 0.15; margin-bottom: 16px; }
 .anon-placeholder p { margin-bottom: 4px; }
 .anon-placeholder-sub { font-size: 0.8rem; max-width: 340px; }
+
+/* Diff View */
+.anon-results-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16px;
+}
+.anon-diff-layout {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+}
+@media (max-width: 900px) { .anon-diff-layout { grid-template-columns: 1fr; } }
+
+.anon-diff-content {
+  flex: 1; padding: 16px 0; background: rgba(0,0,0,0.3);
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 0.82rem; line-height: 1.6; overflow-x: auto;
+  white-space: pre;
+}
+
+.diff-line {
+  display: flex; align-items: flex-start;
+  padding: 0 16px;
+}
+.diff-ln {
+  color: var(--text-tertiary); min-width: 30px; text-align: right;
+  margin-right: 16px; user-select: none; opacity: 0.5;
+}
+.diff-code { flex: 1; word-break: break-all; }
+
+.diff-removed { background: rgba(239, 68, 68, 0.15); }
+.diff-removed .diff-code { color: #fca5a5; }
+
+.diff-added { background: rgba(16, 185, 129, 0.15); }
+.diff-added .diff-code { color: #6ee7b7; }

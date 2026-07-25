@@ -72,18 +72,41 @@ pub fn anonymize(source: &str, language: &str, config: &AnonymizeConfig) -> Anon
 
     // Step 3: Identifier anonymization
     if let Some(supported_lang) = lang {
-        let mut summary = analyze(&code, supported_lang);
-
-        if config.anonymize_names {
-            let mut anonymizer = NameAnonymizer::new(supported_lang.name());
-            let (anonymized, idents) = anonymize_identifiers(&code, supported_lang, &mut anonymizer);
-            identifiers_anonymized = idents.len();
-            summary.comments_stripped = 0;
-            name_mappings = anonymizer.get_mappings();
-            code = anonymized;
+        #[cfg(feature = "tree-sitter")]
+        {
+            if let Some(tree) = parser::tree_sitter::parse(&code, supported_lang) {
+                let mut summary = parser::tree_sitter::analyze_tree(&tree, &code, supported_lang);
+                
+                if config.anonymize_names {
+                    let mut anonymizer = NameAnonymizer::new(supported_lang.name());
+                    let idents = parser::tree_sitter::extract_identifiers(&tree, &code, supported_lang);
+                    for ident in &idents {
+                        anonymizer.anonymize(&ident.name, ident.category.clone());
+                    }
+                    identifiers_anonymized = idents.len();
+                    summary.comments_stripped = 0;
+                    name_mappings = anonymizer.get_mappings();
+                    code = anonymizer.apply_to_source(&code);
+                }
+                
+                ast_info = Some(summary);
+            }
         }
 
-        ast_info = Some(summary);
+        if ast_info.is_none() {
+            let mut summary = analyze(&code, supported_lang);
+
+            if config.anonymize_names {
+                let mut anonymizer = NameAnonymizer::new(supported_lang.name());
+                let (anonymized, idents) = anonymize_identifiers(&code, supported_lang, &mut anonymizer);
+                identifiers_anonymized = idents.len();
+                summary.comments_stripped = 0;
+                name_mappings = anonymizer.get_mappings();
+                code = anonymized;
+            }
+
+            ast_info = Some(summary);
+        }
     }
 
     AnonymizeResult {

@@ -32,6 +32,15 @@
   font-size: 0.8rem; color: var(--accent-success);
   background: rgba(16,185,129,0.07); border-bottom: 1px solid var(--border-color);
 }
+.qd-diff-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: auto;
+  padding: 3px 8px; border-radius: 999px;
+  background: rgba(239,68,68,0.15); color: var(--accent-danger);
+  font-size: 0.75rem; font-weight: 700;
+}
+.qd-matched-expert { margin-left: auto; display: flex; align-items: center; }
+.qd-matched-time { display: flex; align-items: center; gap: 6px; }
 .qd-code-placeholder {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   padding: 40px 20px; color: var(--text-tertiary); font-size: 0.9rem;

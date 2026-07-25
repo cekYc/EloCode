@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - ANONYMIZER_URL=http://anonymizer:8090
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - anonymizer
+      - redis
+    restart: unless-stopped
+    networks:
+      - elocode-net
+
+  anonymizer:
+    build:
+      context: ./anonymizer
+      dockerfile: Dockerfile
+    ports:
+      - "8090:8090"
+    environment:
+      - ANONYMIZER_PORT=8090
+      - RUST_LOG=info
+    restart: unless-stopped
+    networks:
+      - elocode-net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    networks:
+      - elocode-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # PostgreSQL will be added in a future phase
+  # postgres:
+  #   image: postgres:16-alpine
+  #   ports:
+  #     - "5432:5432"
+  #   environment:
+  #     - POSTGRES_DB=elocode
+  #     - POSTGRES_USER=elocode
+  #     - POSTGRES_PASSWORD=elocode_dev
+  #   volumes:
+  #     - pg-data:/var/lib/postgresql/data
+
+networks:
+  elocode-net:
+    driver: bridge
+
+volumes:
+  redis-data:

@@ -30,6 +30,8 @@ export interface Question {
   id: string;
   authorId: string;
   author?: User;
+  matchedExpertId?: string;
+  matchedExpert?: User;
   title: string;
   description: string;
   code: string;
@@ -44,6 +46,7 @@ export interface Question {
   viewCount: number;
   answers?: Answer[];
   createdAt: string;
+  matchedAt?: string;
 }
 
 export interface Answer {

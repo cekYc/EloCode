@@ -14,6 +14,11 @@ pub enum SecretCategory {
     PrivateKey,
     AwsCredential,
     GenericSecret,
+    GoogleCloudKey,
+    AzureConnectionString,
+    SlackToken,
+    DockerRegistryAuth,
+    PrivateIPRange,
 }
 
 impl std::fmt::Display for SecretCategory {
@@ -29,6 +34,11 @@ impl std::fmt::Display for SecretCategory {
             SecretCategory::PrivateKey => write!(f, "private_key"),
             SecretCategory::AwsCredential => write!(f, "aws_credential"),
             SecretCategory::GenericSecret => write!(f, "generic_secret"),
+            SecretCategory::GoogleCloudKey => write!(f, "gcp_key"),
+            SecretCategory::AzureConnectionString => write!(f, "azure_conn_str"),
+            SecretCategory::SlackToken => write!(f, "slack_token"),
+            SecretCategory::DockerRegistryAuth => write!(f, "docker_auth"),
+            SecretCategory::PrivateIPRange => write!(f, "private_ip"),
         }
     }
 }
@@ -175,6 +185,43 @@ lazy_static! {
             ).unwrap(),
             replacement_template: r#"secret = "REDACTED_SECRET""#,
         },
+
+        // --- New Secrets ---
+        SecretRule {
+            category: SecretCategory::GoogleCloudKey,
+            pattern: Regex::new(r#"AIza[0-9A-Za-z\-_]{35}"#).unwrap(),
+            replacement_template: "REDACTED_GCP_KEY",
+        },
+        SecretRule {
+            category: SecretCategory::GoogleCloudKey,
+            pattern: Regex::new(r#"ya29\.[0-9A-Za-z\-_]+"#).unwrap(),
+            replacement_template: "REDACTED_GCP_OAUTH",
+        },
+        SecretRule {
+            category: SecretCategory::AzureConnectionString,
+            pattern: Regex::new(r#"(?i)DefaultEndpointsProtocol=https;AccountName=[^;]+;AccountKey=[^;]+"#).unwrap(),
+            replacement_template: "DefaultEndpointsProtocol=https;AccountName=REDACTED;AccountKey=REDACTED",
+        },
+        SecretRule {
+            category: SecretCategory::SlackToken,
+            pattern: Regex::new(r#"xox[bpras]-[0-9A-Za-z-]+"#).unwrap(),
+            replacement_template: "REDACTED_SLACK_TOKEN",
+        },
+        SecretRule {
+            category: SecretCategory::DockerRegistryAuth,
+            pattern: Regex::new(r#"(?i)\\?"auths\\?"\s*:\s*\{\s*\\?"[^"\\]+\\?"\s*:\s*\{\s*\\?"auth\\?"\s*:\s*\\?"[^"\\]+\\?""#).unwrap(),
+            replacement_template: r#""auths": { "registry": { "auth": "REDACTED" "#,
+        },
+        SecretRule {
+            category: SecretCategory::PrivateIPRange,
+            pattern: Regex::new(r#"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"#).unwrap(),
+            replacement_template: "10.0.0.0",
+        },
+        SecretRule {
+            category: SecretCategory::PrivateIPRange,
+            pattern: Regex::new(r#"\b172\.(?:1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}\b"#).unwrap(),
+            replacement_template: "172.16.0.0",
+        },
     ];
 }
 
@@ -193,14 +240,18 @@ pub fn detect_secrets(source: &str) -> Vec<DetectedSecret> {
             });
 
             if !overlaps {
-                secrets.push(DetectedSecret {
+                let detected = DetectedSecret {
                     category: rule.category.clone(),
                     original: mat.as_str().to_string(),
                     replacement: rule.replacement_template.to_string(),
                     start_byte: mat.start(),
                     end_byte: mat.end(),
                     line,
-                });
+                };
+                
+                if !crate::rules::context::should_skip_secret(source, &detected) {
+                    secrets.push(detected);
+                }
             }
         }
     }

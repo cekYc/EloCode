@@ -72,11 +72,9 @@ export default function MatchQueue() {
     }
   }, []);
 
-  // Polling fallback — keeps wait timers fresh and recovers if the socket drops.
+  // Initial fetch on mount.
   useEffect(() => {
     fetchData();
-    const iv = setInterval(fetchData, 5000);
-    return () => clearInterval(iv);
   }, [fetchData]);
 
   // Real-time updates: refresh the instant the backend broadcasts a match or a
@@ -96,13 +94,27 @@ export default function MatchQueue() {
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
-        if (['expert_matched', 'queue_update', 'new_question'].includes(msg.type)) {
+        if (['expert_matched', 'expert_routed', 'queue_update', 'new_question'].includes(msg.type)) {
           fetchData();
+          if (msg.type === 'expert_matched' || msg.type === 'expert_routed') {
+            setMatchPulse(true);
+            setTimeout(() => setMatchPulse(false), 2000);
+            const alertHtml = document.createElement('div');
+            alertHtml.className = 'queue-toast-notification';
+            alertHtml.innerHTML = '🎯 Uzman bulundu!';
+            document.body.appendChild(alertHtml);
+            setTimeout(() => {
+              alertHtml.classList.add('hide');
+              setTimeout(() => alertHtml.remove(), 400);
+            }, 3000);
+          }
         }
       } catch { /* ignore non-JSON frames */ }
     };
     return () => { closed = true; ws.close(); };
   }, [user?.id, fetchData]);
+
+  const [matchPulse, setMatchPulse] = useState(false);
 
   // Toggle the current user's presence in the expert pool.
   const toggleExpert = useCallback(async () => {
@@ -181,12 +193,14 @@ export default function MatchQueue() {
             value={onlineExperts}
             label="Online Experts"
           />
-          <StatCard
-            icon={<Trophy size={22} />}
-            color="var(--accent-bounty)"
-            value={matchesToday}
-            label="Matches Today"
-          />
+          <div className={matchPulse ? "queue-stat-pulse" : ""}>
+            <StatCard
+              icon={<Trophy size={22} />}
+              color="var(--accent-bounty)"
+              value={matchesToday}
+              label="Matches Today"
+            />
+          </div>
         </div>
 
         {error && (
