@@ -49,6 +49,14 @@ export interface Question {
   matchedAt?: string;
 }
 
+export interface ExecutionResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+  durationMs: number;
+  error?: string;
+}
+
 export interface Answer {
   id: string;
   questionId: string;
@@ -204,5 +212,9 @@ export const api = {
   getExpertPool: () => request<QueueExpert[]>('/queue/experts'),
   joinExpertPool: (languages: string[]) => request<{status:string}>('/queue/join', { method: 'POST', body: JSON.stringify({languages}) }),
   leaveExpertPool: () => request<{status:string}>('/queue/leave', { method: 'POST' }),
+
+  // Sandbox
+  executeSandbox: (code: string, language: string) =>
+    request<ExecutionResult>('/sandbox/execute', { method: 'POST', body: JSON.stringify({ code, language }) }),
 };
 

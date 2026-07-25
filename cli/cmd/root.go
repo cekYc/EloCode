@@ -30,5 +30,5 @@ func Execute() {
 }
 
 func init() {
-	rootCmd.AddCommand(loginCmd, logoutCmd, whoamiCmd, pushCmd, listCmd)
+	rootCmd.AddCommand(loginCmd, logoutCmd, whoamiCmd, pushCmd, listCmd, fixCmd)
 }

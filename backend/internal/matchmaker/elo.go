@@ -142,3 +142,41 @@ func ExpertMatchScore(userElo, questionDiffElo int) float64 {
 
 	return math.Max(0.1, 1.0-diff/800.0)
 }
+
+// IsSuperPoolEligible returns true if a user qualifies for the high-stake Legend Super Bounty pool (Elo >= 2000).
+func IsSuperPoolEligible(userElo int) bool {
+	return userElo >= 2000
+}
+
+// CalibrateSeasonElo performs a soft reset toward the mid-tier baseline (1200) at the start of a new competitive season.
+// Ratings above or below 1200 are compressed toward 1200 by a seasonal damping coefficient (25%).
+func CalibrateSeasonElo(currentElo int) int {
+	baseline := 1200
+	if currentElo == baseline {
+		return currentElo
+	}
+	diff := float64(currentElo - baseline)
+	// Compress difference by 25% (retain 75% of achievement)
+	newElo := baseline + int(math.Round(diff*0.75))
+	if newElo < MinElo {
+		return MinElo
+	}
+	if newElo > MaxElo {
+		return MaxElo
+	}
+	return newElo
+}
+
+// CalculateSuperBountyMultiplier applies a bounty multiplier for solving challenges in the Super Pool
+func CalculateSuperBountyMultiplier(solverElo int, difficulty string) float64 {
+	if !IsSuperPoolEligible(solverElo) {
+		return 1.0
+	}
+	if difficulty == "expert" {
+		return 1.5 // +50% bonus token rewards for Legend solvers tackling expert leaks
+	}
+	if difficulty == "hard" {
+		return 1.25
+	}
+	return 1.1
+}

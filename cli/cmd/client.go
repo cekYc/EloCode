@@ -139,15 +139,25 @@ type authResp struct {
 	User  User   `json:"user"`
 }
 
-type Question struct {
+type Answer struct {
 	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Language    string `json:"language"`
-	Difficulty  string `json:"difficulty"`
-	Bounty      int    `json:"bounty"`
-	Status      string `json:"status"`
-	AnswerCount int    `json:"answerCount"`
+	Code        string `json:"code"`
+	Explanation string `json:"explanation"`
+	IsAccepted  bool   `json:"isAccepted"`
+	Upvotes     int    `json:"upvotes"`
 	Author      *User  `json:"author"`
+}
+
+type Question struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Language    string   `json:"language"`
+	Difficulty  string   `json:"difficulty"`
+	Bounty      int      `json:"bounty"`
+	Status      string   `json:"status"`
+	AnswerCount int      `json:"answerCount"`
+	Answers     []Answer `json:"answers"`
+	Author      *User    `json:"author"`
 }
 
 type anonResult struct {

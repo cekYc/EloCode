@@ -1,131 +1,128 @@
 # 🏆 EloCode — Privacy-First Competitive Code Review & Debugging Platform
 
-[![Go Version](https://img.shields.io/github/go-mod/go-version/cekYc/EloCode?filename=backend%2Fgo.mod)](https://golang.org)
-[![Rust Version](https://img.shields.io/badge/rustc-1.70+-orange.svg)](https://www.rust-lang.org)
-[![React](https://img.shields.io/badge/frontend-React%20%2B%20Vite%20%2B%20TS-blue)](https://react.dev)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Go Version](https://img.shields.io/badge/Go-1.22+-00ADD8?style=for-the-badge&logo=go)](https://golang.org)
+[![Rust Version](https://img.shields.io/badge/Rust-1.75+-F74C00?style=for-the-badge&logo=rust)](https://www.rust-lang.org)
+[![React Version](https://img.shields.io/badge/React%2018%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react)](https://react.dev)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL%2016-336791?style=for-the-badge&logo=postgresql)](https://www.postgresql.org)
+[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
-**EloCode** is a privacy-focused, competitive code-review and debugging ecosystem. Unlike traditional platforms (which either require sharing entire proprietary repositories or posting isolated, contextless code snippets that cannot be tested), EloCode leverages AST-based anonymization to mask sensitive data while preserving logical structure. Problems are routed to developers of corresponding skill levels using an **Elo-driven matchmaking algorithm** in real-time.
+**EloCode** is a disruptive, privacy-first competitive code review, live collaborative debugging, and intelligent engineering matchmaking platform. Built specifically for enterprise developers and zero-trust engineering environments, EloCode breaks the historical deadlock between total repository exposure (GitHub) and contextless, untestable code snippets (Stack Overflow).
+
+Using a high-performance **Rust AST Anonymizer Engine** powered by Tree-sitter and semantic tokenization, EloCode scrubs sensitive credentials (API keys, connection strings, internal IPs, proprietary identifiers) before code ever leaves the corporate boundary, while strictly preserving compilation validity and logic flow. Problems are routed instantly to peer developers based on their language-specific **Glicko-2 Elo Rating** over real-time WebSockets and automated zero-leak terminal workflows.
 
 ---
 
-## 📐 System Architecture
-
-EloCode is designed as a modular monorepo consisting of high-performance components:
+## 🏗️ Architectural Overview & Data Flow
 
 ```mermaid
 graph TD
-    Client[React Web Dashboard / CLI] -->|1. Submit raw code| Gateway[Go Backend API Gateway]
-    Gateway -->|2. Proxy raw code| Anonymizer[Rust AST Anonymizer Engine]
-    Anonymizer -->|3. AST parsing & Redaction| Anonymizer
-    Anonymizer -->|4. Return masked code| Gateway
-    Gateway -->|5. Matchmaking / Store| DB[(PostgreSQL & Redis)]
-    Gateway -->|6. Broadcast updates via WebSocket| Client
+    subgraph Developer Workspace [Developer Workspace / CLI]
+        CLI[EloCode Terminal CLI<br/>elocode fix / push]
+        IDE[Local Files / IDE Studio]
+    end
+
+    subgraph Core Cloud Platform [EloCode Real-Time Core]
+        API[Go Fiber API Gateway & WebSocket Hub]
+        ANON[Rust Actix AST Anonymizer & Leak Shield]
+        BOX[Sandbox Execution & Log Scrubbing Engine]
+        DB[(PostgreSQL 16 ACID Storage / In-Memory Fallback)]
+    end
+
+    subgraph Expert Arena [Competitive Arena & Dashboard]
+        WEB[React + Vite Collaborative Studio]
+        REVIEWER[Expert Reviewer Pool<br/>Diamond / Legend Tier]
+    end
+
+    CLI -->|1. Submit Buggy Code / Watch| API
+    API -->|2. Scrub Secrets & Identifiers| ANON
+    ANON -->|3. Return Anonymized Code| API
+    API -->|4. Matchmake & Broadcast via WS| REVIEWER
+    REVIEWER -->|5. Test Fixes in Real-Time| BOX
+    BOX -->|6. Verified Solution & Output| API
+    API -->|7. Auto-Patch Local File via CLI| IDE
 ```
 
 ---
 
-## 🚀 Key Features
+## 🌟 Complete Phase Accomplishments & Feature Set
 
-*   **🔒 The Anonymizer (Rust Engine)**: High-speed AST parser powered by `tree-sitter`. Automatically redacts credentials (API keys, connection strings, IPs) and obfuscates local identifiers without breaking compilation or logic.
-*   **⚡ Real-Time Matchmaking & WebSocket Hub**: Goroutine-backed WebSocket server in Go that instantly pushes new questions to eligible reviewers based on their language-specific Elo rating.
-*   **📊 Elo-Driven MMR System**: Tracks developer ratings (similar to Glicko-2) per language, ensuring complex concurrency bugs route to seniors (Diamond/Radiant) and basic syntax fixes route to juniors.
-*   **💻 Modern Developer Dashboard**: Rich UI built with React + Vite + TypeScript, featuring a live **Arena** feed, code editor views, real-time submission diffs, interactive **Leaderboards**, and developer profiles with ELO progress graphs.
+### 1. 🛡️ The Anonymizer (Rust AST Engine)
+* **High-Speed Parsing & Tokenization:** Supports 8 main languages (Go, Rust, Python, JavaScript, TypeScript, C, C++, Java) using hybrid regex & optional Tree-sitter AST analysis.
+* **Deep Secret Redaction:** Automates zero-leak interception of cloud keys (AWS, GCP, Azure, Docker Auth, Slack Tokens) and private network ranges (`10.x.x.x`, `172.16-31.x.x`).
+* **Context-Aware Suppression:** Intelligently ignores test fixtures and mock values (`localhost`, `127.0.0.1`, `example.com`) to prevent false-positive redaction.
+
+### 2. ⚡ Real-Time Matchmaking & WebSocket Collaborative Hub
+* **Glicko-2 Elo Engine:** Dynamically calibrates developer volatility (K-factors between 10.0 and 64.0) per language. Concurrency deadlocks route exclusively to seniors (Diamond/Legend tiers); syntax fixes route to developing engineers.
+* **Live Collaborative Studio:** Room-based WebSocket synchronization (`rooms[roomID][userID]`) allows interactive pair-programming and real-time typing notifications without sharing git access.
+
+### 3. 🧪 Zero-Leak Sandboxed Execution Motor
+* **Time-Bounded Isolation:** Securely compiles and executes user code in temporary containerized directories with automated timeouts and memory guards.
+* **Console Log Shield:** Passes all execution output (`stdout` / `stderr`) through the Rust Anonymizer before displaying in the interface—ensuring accidentally printed database passwords or runtime secrets are scrubbed at the terminal line.
+
+### 4. 💻 Frictionless Developer CLI (`elocode fix`)
+* **Never Leave Your Terminal:** The ultimate frictionless engineering workflow. Submit a failing file directly from your terminal:
+  ```bash
+  elocode fix server.py --bounty 100 --apply
+  ```
+* **Real-Time Auto-Patching:** The command watches the arena in real-time. As soon as a verified reviewer submits a successful patch, your local IDE file is overwritten and repaired instantly.
+
+### 5. 👑 Seasonal Leaderboards & Super Pools
+* **Seasonal Soft Reset:** At the dawn of each competitive season, Elo ratings above baseline (1200) undergo a 25% compression toward the mean (`CalibrateSeasonElo`), ensuring continuous ladder engagement and fairness.
+* **Legend Super Pool:** Players with 2000+ MMR unlock high-stake enterprise challenge pools with up to **1.5x Token & Bounty Multipliers**.
 
 ---
 
-## 🛠️ Technology Stack
-
-| Layer | Technologies | Role / Rationale |
-| :--- | :--- | :--- |
-| **API Gateway & Routing** | Go (Fiber) | High throughput, lightweight routing, and WebSocket support |
-| **AST Anonymizer Engine** | Rust (Actix-web + tree-sitter) | CPU-intensive parsing, safety, and performance |
-| **Web Dashboard** | React + Vite + TypeScript | Blazing fast client-side application |
-| **Communication** | REST API & WebSockets | Low-latency state sync and notifications |
-| **Data & Cache** | PostgreSQL / Redis | Relational statistics storage, WebSocket hub registry, and leaderboard cache |
-
----
-
-## 📂 Project Structure
+## 🛠️ Monorepo Structure
 
 ```
-EloCode/
-├── backend/                   # Go API Service
-│   ├── cmd/server/            # App entry point
-│   ├── internal/
-│   │   ├── api/               # Fiber HTTP/WebSocket handlers
-│   │   ├── auth/              # JWT authentication & claims
-│   │   ├── database/          # In-memory mock database store
-│   │   ├── matchmaker/        # Elo calculations & rating formulas
-│   │   ├── models/            # Domain models (User, Question, Answer, EloHistory)
-│   │   └── ws/                # WebSocket Hub registry
-│   ├── go.mod                 # Go module definition
-│   └── go.sum
-│
-├── anonymizer/                # Rust AST Anonymizer Engine
-│   ├── src/
-│   │   ├── parser/            # tree-sitter language integrations
-│   │   ├── rules/             # Secret detection & Identifier obfuscation rules
-│   │   ├── lib.rs             # Core anonymization library
-│   │   └── main.rs            # Actix-web server configuration
-│   └── Cargo.toml             # Rust package manifest
-│
-└── web/                       # React Web Dashboard
-    ├── src/
-    │   ├── components/        # Reusable UI components (e.g. Navbar)
-    │   ├── hooks/             # React Context Hooks (e.g. Auth, WebSocket)
-    │   ├── pages/             # Landing, Arena, Profile, Leaderboard, Anonymizer, Auth
-    │   └── lib/               # API clients and helpers
-    ├── package.json           # Node.js dependencies
-    └── vite.config.ts         # Vite configuration
+d:/EcoCode/
+├── anonymizer/       # Rust (Actix-web, Tree-sitter, Regex) Anonymizer Engine
+│   ├── src/          # AST parsers, secret rules, naming scrubbers & API server
+│   └── tests/        # Multi-language integration tests & fixtures
+├── backend/          # Go (Fiber, pgx/v5, WebSockets) API Gateway & Hub
+│   ├── cmd/server/   # Main application bootstrapping & routing
+│   └── internal/     # api/, auth/, database/, matchmaker/, queue/, sandbox/, ws/
+├── cli/              # Go (Cobra, Pflag) Frictionless Terminal Developer CLI
+│   └── cmd/          # root, push, fix, list, auth commands
+├── web/              # React 18 + Vite + TypeScript Dark Glassmorphism Frontend
+│   ├── src/pages/    # Arena, QuestionDetail (Live Studio), MatchQueue, Anonymizer
+│   └── src/lib/      # API wrappers, WebSocket handlers, and interfaces
+├── dokuman.txt       # Turkish System & Architecture Reference Manual
+├── SUNUM.md          # Executive Showcase & Technical Presentation Raporu
+└── README.md         # This repository overview
 ```
 
 ---
 
-## 🚦 Getting Started
+## 🚀 Getting Started (Zero-Config Development)
 
-### Prerequisites
-
-*   [Go](https://go.dev/doc/install) (v1.20+)
-*   [Rust & Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html) (v1.70+)
-*   [Node.js & npm](https://nodejs.org/en/download) (v18+)
-
----
-
-### Run Instructions
-
-#### 1. Start the Rust Anonymizer Engine
+### 1. Start the Backend & Anonymizer Ecosystem
 ```bash
-cd anonymizer
-cargo run --release
-```
-*The engine will start on `http://localhost:8090`.*
+# Start Docker containers for PostgreSQL, Redis, Rust Anonymizer, and Go Backend:
+docker-compose up -d --build
 
-#### 2. Start the Go Backend Server
-```bash
-cd backend
-go run cmd/server/main.go
+# Alternatively, run services locally with instantaneous in-memory DB fallback:
+cd backend && go run ./cmd/server
 ```
-*The API gateway and WebSocket server will start on `http://localhost:8080`.*
 
-#### 3. Run the React Web Dashboard
+### 2. Launch the Web Dashboard
 ```bash
 cd web
-npm install
-npm run dev
+npm install && npm run dev
+# Visit http://localhost:5173 to open The Arena!
 ```
-*The frontend development server will be available at `http://localhost:5173`.*
+
+### 3. Install & Build the EloCode CLI
+```bash
+cd cli
+go build -o elocode.exe ./cmd/elocode
+# Move to PATH and run:
+elocode help
+elocode login
+elocode fix your_buggy_file.go --apply
+```
 
 ---
 
-## 🔒 Security & Privacy
-
-EloCode prioritizes the protection of sensitive files and configurations. 
-*   All environment variables, secrets (`.env`), build directories (`target/`, `dist/`), and compiled outputs are excluded via [.gitignore](.gitignore).
-*   The AST Anonymizer works purely in-memory and does not persist original user source code.
-
----
-
-## 📜 License
-
-Distributed under the MIT License. See `LICENSE` for more information.
+## 📝 License & Contribution
+Distributed under the **MIT License**. Created with peerless engineering precision and architecture excellence. See `LICENSE` for details.

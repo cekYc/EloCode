@@ -99,6 +99,7 @@ func main() {
 	// Anonymizer (proxied to Rust microservice)
 	app.Post("/api/anonymize", handler.AnonymizeCode)
 	app.Get("/api/anonymizer/health", handler.AnonymizerHealth)
+	app.Post("/api/sandbox/execute", handler.ExecuteSandbox)
 
 	// Queue (public)
 	app.Get("/api/queue/status", handler.GetQueueStatus)

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gofiber/contrib/websocket"
 	"github.com/gofiber/fiber/v2"
@@ -13,6 +15,7 @@ import (
 	"github.com/elocode/backend/internal/matchmaker"
 	"github.com/elocode/backend/internal/models"
 	"github.com/elocode/backend/internal/queue"
+	"github.com/elocode/backend/internal/sandbox"
 	"github.com/elocode/backend/internal/ws"
 )
 
@@ -21,10 +24,11 @@ type Handler struct {
 	hub        *ws.Hub
 	anonymizer *AnonymizerClient
 	queue      *queue.Router
+	executor   *sandbox.Executor
 }
 
 func NewHandler(store database.Store, hub *ws.Hub, router *queue.Router) *Handler {
-	return &Handler{store: store, hub: hub, anonymizer: NewAnonymizerClient(), queue: router}
+	return &Handler{store: store, hub: hub, anonymizer: NewAnonymizerClient(), queue: router, executor: sandbox.NewExecutor(10 * time.Second)}
 }
 
 // --- Middleware ---
@@ -522,4 +526,31 @@ func (h *Handler) GetMatchHistory(c *fiber.Ctx) error {
 		"matches": history,
 		"total":   len(history),
 	})
+}
+
+func (h *Handler) ExecuteSandbox(c *fiber.Ctx) error {
+	type executeReq struct {
+		Code     string `json:"code"`
+		Language string `json:"language"`
+	}
+	var req executeReq
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	res, err := h.executor.Execute(req.Code, req.Language)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	// Anonymizer Shield on Sandbox Logs: scrub any secrets from stdout/stderr!
+	if resp, err := h.anonymizer.Anonymize(res.Stdout, req.Language, false, true, false); err == nil && resp.SecretsRedacted > 0 {
+		res.Stdout = resp.AnonymizedCode
+		res.Error += fmt.Sprintf(" [⚠️ Anonymizer blocked %d secret(s) leaked in stdout]", resp.SecretsRedacted)
+	}
+	if resp, err := h.anonymizer.Anonymize(res.Stderr, req.Language, false, true, false); err == nil && resp.SecretsRedacted > 0 {
+		res.Stderr = resp.AnonymizedCode
+	}
+
+	return c.JSON(res)
 }

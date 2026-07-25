@@ -198,20 +198,27 @@ type LeaderboardEntry struct {
 type WSEventType string
 
 const (
-	WSEventNewQuestion    WSEventType = "new_question"
-	WSEventNewAnswer      WSEventType = "new_answer"
-	WSEventAnswerAccepted WSEventType = "answer_accepted"
-	WSEventEloUpdate      WSEventType = "elo_update"
-	WSEventNotification   WSEventType = "notification"
-	WSEventExpertMatched  WSEventType = "expert_matched"
-	WSEventQueueUpdate    WSEventType = "queue_update"
-	WSEventExpertRouted   WSEventType = "expert_routed"
+	WSEventNewQuestion     WSEventType = "new_question"
+	WSEventNewAnswer       WSEventType = "new_answer"
+	WSEventAnswerAccepted  WSEventType = "answer_accepted"
+	WSEventEloUpdate       WSEventType = "elo_update"
+	WSEventNotification    WSEventType = "notification"
+	WSEventExpertMatched   WSEventType = "expert_matched"
+	WSEventQueueUpdate     WSEventType = "queue_update"
+	WSEventExpertRouted    WSEventType = "expert_routed"
 	WSEventQuestionExpired WSEventType = "question_expired"
-	WSEventHeartbeat      WSEventType = "heartbeat"
+	WSEventHeartbeat       WSEventType = "heartbeat"
+	WSEventRoomJoin        WSEventType = "room_join"
+	WSEventRoomLeave       WSEventType = "room_leave"
+	WSEventCodeEdit        WSEventType = "code_edit"
+	WSEventCursorMove      WSEventType = "cursor_move"
+	WSEventCommentAdd      WSEventType = "comment_add"
+	WSEventSandboxRun      WSEventType = "sandbox_run"
 )
 
 type WSEvent struct {
 	Type    WSEventType `json:"type"`
+	RoomID  string      `json:"roomId,omitempty"`
 	Payload interface{} `json:"payload"`
 }
 
