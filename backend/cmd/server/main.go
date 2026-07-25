@@ -18,7 +18,7 @@ import (
 
 func main() {
 	// Initialize store, WebSocket hub, and matchmaking router
-	store := database.NewStore()
+	store := database.NewStore(os.Getenv("DATABASE_URL"))
 	hub := ws.NewHub()
 	go hub.Run()
 

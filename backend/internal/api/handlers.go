@@ -17,13 +17,13 @@ import (
 )
 
 type Handler struct {
-	store      *database.Store
+	store      database.Store
 	hub        *ws.Hub
 	anonymizer *AnonymizerClient
 	queue      *queue.Router
 }
 
-func NewHandler(store *database.Store, hub *ws.Hub, router *queue.Router) *Handler {
+func NewHandler(store database.Store, hub *ws.Hub, router *queue.Router) *Handler {
 	return &Handler{store: store, hub: hub, anonymizer: NewAnonymizerClient(), queue: router}
 }
 
