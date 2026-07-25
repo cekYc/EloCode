@@ -131,6 +131,17 @@ export interface QueueStatus {
   matchesToday: number;
 }
 
+// ApiError carries the HTTP status so callers can distinguish a real auth
+// failure (401) from a transient network/abort error.
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem('elocode_token');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -139,7 +150,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers: { ...headers, ...options?.headers } });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: 'Unknown error' }));
-    throw new Error(err.error || `HTTP ${res.status}`);
+    throw new ApiError(res.status, err.error || `HTTP ${res.status}`);
   }
   return res.json();
 }

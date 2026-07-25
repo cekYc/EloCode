@@ -1,6 +1,8 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './hooks/useAuth';
+import { NotificationProvider } from './hooks/useNotifications';
 import Navbar from './components/Navbar';
+import NotificationHost from './components/NotificationHost';
 import Landing from './pages/Landing';
 import Arena from './pages/Arena';
 import QuestionDetail from './pages/QuestionDetail';
