@@ -161,9 +161,21 @@ type Question struct {
 }
 
 type anonResult struct {
-	AnonymizedCode        string `json:"anonymized_code"`
-	SecretsRedacted       int    `json:"secrets_redacted"`
-	IdentifiersAnonymized int    `json:"identifiers_anonymized"`
+	AnonymizedCode        string        `json:"anonymized_code"`
+	SecretsRedacted       int           `json:"secrets_redacted"`
+	IdentifiersAnonymized int           `json:"identifiers_anonymized"`
+	NameMappings          []nameMapping `json:"name_mappings"`
+}
+
+// anonymize returns what reviewers will see, and how to undo the renaming.
+func (c *Client) anonymize(code, lang string) (*anonResult, error) {
+	var result anonResult
+	err := c.do("POST", "/anonymize", map[string]any{
+		"code": code, "language": lang,
+		"anonymize_names": true, "redact_secrets": true, "strip_comments": false,
+		"include_mappings": true,
+	}, &result)
+	return &result, err
 }
 
 // --- Helpers ---

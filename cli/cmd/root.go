@@ -11,9 +11,9 @@ var rootCmd = &cobra.Command{
 	Short: "EloCode — push code to the competitive review arena from your terminal",
 	Long: `EloCode CLI
 
-Share a focused code block without leaving your editor. The code is
-anonymized (secrets redacted, identifiers masked) before it ever leaves
-your machine's view, then routed to expert reviewers by language and Elo.
+Share a focused code block without leaving your terminal. The EloCode server
+redacts secrets and masks names before anyone else can see the code, then
+routes it to reviewers by language and Elo.
 
 Quick start:
   elocode login

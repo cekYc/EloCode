@@ -31,6 +31,10 @@ elocode push payments.go \
   --bounty 120 \
   --tags billing,sql,leak
 
+# Push a whole file and wait for a solution. With --apply, the solution you accept
+# in the web app is written to the file; the original is kept as payments.go.bak.
+elocode fix payments.go --bounty 100 --apply
+
 # Browse open challenges
 elocode list --lang go
 

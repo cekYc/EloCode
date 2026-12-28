@@ -65,20 +65,16 @@ Examples:
 		c := newClient()
 
 		// Preview the anonymization (public endpoint — works even when logged out).
-		var anon anonResult
-		if err := c.do("POST", "/anonymize", map[string]any{
-			"code": code, "language": lang,
-			"anonymize_names": true, "redact_secrets": true, "strip_comments": false,
-		}, &anon); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: anonymizer preview unavailable: %v\n", err)
-		} else {
-			fmt.Println("┌─ Anonymized preview (what reviewers will see) ───────────")
-			for _, l := range strings.Split(anon.AnonymizedCode, "\n") {
-				fmt.Printf("│ %s\n", l)
-			}
-			fmt.Printf("└─ %d secret(s) redacted · %d identifier(s) masked ────────\n\n",
-				anon.SecretsRedacted, anon.IdentifiersAnonymized)
+		anon, err := c.anonymize(code, lang)
+		if err != nil {
+			return err
 		}
+		fmt.Println("┌─ Anonymized preview (what reviewers will see)")
+		for _, l := range strings.Split(anon.AnonymizedCode, "\n") {
+			fmt.Printf("│ %s\n", l)
+		}
+		fmt.Printf("└─ %d secret(s) redacted · %d name(s) masked\n\n",
+			anon.SecretsRedacted, anon.IdentifiersAnonymized)
 
 		if dryRun {
 			fmt.Println("dry-run: nothing submitted.")
