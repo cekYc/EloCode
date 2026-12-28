@@ -54,4 +54,4 @@ Faz 1-4 çalışıyor, Faz 5'te baştan sona gözden geçirildi ve düzeltildi. 
 2. **CI ve dağıtım:** Testleri her push'ta çalıştırmak, giriş denemelerine hız sınırı koymak, HTTPS ve veritabanı yedekleri.
 3. **AI kod hakemi:** Hangi sağlayıcının kullanılacağı ve maskeli kodun dışarı gönderilip gönderilemeyeceği önce karara bağlanmalı.
 
-Ayrıca karar bekleyenler: sezon sıfırlaması ne zaman çalışacak, süper havuz çarpanı (1.5x) hangi jetonlardan karşılanacak (yoktan jeton üretirse iki hesap arasında sınırsız kazanç sağlar), `LICENSE` dosyası eklenecek mi.
+Ayrıca karar bekleyenler: sezon sıfırlaması ne zaman çalışacak, süper havuz çarpanı (1.5x) hangi jetonlardan karşılanacak (yoktan jeton üretirse iki hesap arasında sınırsız kazanç sağlar).

@@ -1,7 +1,7 @@
 # 🏆 EloCode — Privacy-First Competitive Code Review & Debugging Platform
 
 [![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?style=for-the-badge&logo=go)](https://golang.org)
-[![Rust Version](https://img.shields.io/badge/Rust-1.85+-F74C00?style=for-the-badge&logo=rust)](https://www.rust-lang.org)
+[![Rust Version](https://img.shields.io/badge/Rust-1.95+-F74C00?style=for-the-badge&logo=rust)](https://www.rust-lang.org)
 [![React Version](https://img.shields.io/badge/React%2019%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react)](https://react.dev)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL%2016-336791?style=for-the-badge&logo=postgresql)](https://www.postgresql.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
@@ -122,4 +122,4 @@ The storage tests also run against PostgreSQL when `TEST_DATABASE_URL` is set. T
 ---
 
 ## 📝 License & Contribution
-Distributed under the **MIT License**.
+Distributed under the [MIT License](LICENSE).
