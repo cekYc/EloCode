@@ -12,10 +12,16 @@ services:
       - ANONYMIZER_URL=http://anonymizer:8090
       - REDIS_URL=redis://redis:6379
       - DATABASE_URL=postgres://elocode:elocode_dev@postgres:5432/elocode?sslmode=disable
+      # Set these in a .env file next to this one, see .env.example
+      - JWT_SECRET=${JWT_SECRET:-}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:5173}
     depends_on:
-      - anonymizer
-      - redis
-      - postgres
+      anonymizer:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - elocode-net
@@ -59,7 +65,6 @@ services:
       - POSTGRES_PASSWORD=elocode_dev
     volumes:
       - pg-data:/var/lib/postgresql/data
-      - ./backend/migrations:/docker-entrypoint-initdb.d
     restart: unless-stopped
     networks:
       - elocode-net

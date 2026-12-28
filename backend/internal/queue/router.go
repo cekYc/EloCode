@@ -1,3 +1,4 @@
+// Package queue matches open questions with online experts.
 package queue
 
 import (
@@ -5,268 +6,248 @@ import (
 	"sync"
 	"time"
 
-	"github.com/elocode/backend/internal/matchmaker"
 	"github.com/elocode/backend/internal/models"
 )
 
-// Broadcaster is the subset of the WebSocket hub the router needs to push
-// real-time matchmaking events. Kept as an interface so the queue package
-// does not depend directly on the ws package.
+const (
+	matchInterval = 5 * time.Second
+	maxHistory    = 1000
+	// Long enough to reload the page or lose the connection for a moment.
+	offlineGrace = time.Minute
+)
+
+// Broadcaster is the part of the WebSocket hub the router needs.
 type Broadcaster interface {
-	BroadcastEvent(event models.WSEvent)
+	Broadcast(event models.WSEvent)
 	SendToUser(userID string, event models.WSEvent)
+	IsOnline(userID string) bool
 }
 
-// MatchResult records a completed expert-question match.
+// MatchResult records an expert being assigned to a question.
 type MatchResult struct {
 	QuestionID      string    `json:"questionId"`
+	QuestionTitle   string    `json:"questionTitle"`
 	AuthorID        string    `json:"authorId"`
 	ExpertID        string    `json:"expertId"`
-	ExpertUsername   string    `json:"expertUsername"`
+	ExpertUsername  string    `json:"expertUsername"`
 	Language        string    `json:"language"`
 	Difficulty      string    `json:"difficulty"`
+	Bounty          int       `json:"bounty"`
 	MatchScore      float64   `json:"matchScore"`
 	EstResponseSecs int       `json:"estimatedResponseSeconds"`
 	MatchedAt       time.Time `json:"matchedAt"`
 }
 
-// Router is the main matchmaking routing engine. It supports dual-mode
-// operation: in-memory queue (always on) + optional Redis Streams for
-// distributed event routing.
+// Router assigns waiting questions to experts. The queue lives in memory;
+// questions are also published to Redis Streams when that is configured.
 type Router struct {
-	Queue       *MatchmakerQueue
-	Pool        *ExpertPool
-	Redis       *RedisStreamClient // nil when Redis is not configured
-	History     []MatchResult
+	queue       *MatchmakerQueue
+	pool        *ExpertPool
+	redis       *RedisStreamClient // nil when Redis is not configured
 	broadcaster Broadcaster
-	mu          sync.RWMutex
-	stopCh      chan struct{}
+	onMatch     func(MatchResult)
+	grace       time.Duration // how long an expert may be disconnected
+
+	mu      sync.RWMutex
+	history []MatchResult // oldest first
+
+	stop chan struct{}
 }
 
-// NewRouter creates a Router with fresh queue and pool. The broadcaster is used
-// to push real-time match events over WebSocket; it may be nil for tests.
-// The redis parameter is optional — pass nil to use in-memory only mode.
-func NewRouter(broadcaster Broadcaster, redis *RedisStreamClient) *Router {
-	r := &Router{
-		Queue:       NewMatchmakerQueue(),
-		Pool:        NewExpertPool(),
-		Redis:       redis,
-		History:     make([]MatchResult, 0),
+// NewRouter creates a router. onMatch is called for every match, before anyone is
+// notified, so the match can be saved.
+func NewRouter(broadcaster Broadcaster, redis *RedisStreamClient, onMatch func(MatchResult)) *Router {
+	return &Router{
+		queue:       NewMatchmakerQueue(),
+		pool:        NewExpertPool(),
+		redis:       redis,
 		broadcaster: broadcaster,
-		stopCh:      make(chan struct{}),
-	}
-
-	if redis != nil {
-		log.Println("[Router] Redis Streams enabled — dual-mode (in-memory + Redis)")
-	} else {
-		log.Println("[Router] Redis not configured — in-memory only mode")
-	}
-
-	return r
-}
-
-// EnqueueQuestion adds an item to the in-memory queue AND publishes to Redis
-// Streams (if configured). This ensures the item is available in both systems.
-func (r *Router) EnqueueQuestion(item *QueueItem) {
-	r.Queue.Enqueue(item)
-
-	// Also publish to Redis Streams for distributed consumers
-	if r.Redis != nil {
-		if err := r.Redis.PublishQuestion(item); err != nil {
-			log.Printf("[Router] Redis publish failed (in-memory only): %v", err)
-		}
+		onMatch:     onMatch,
+		grace:       offlineGrace,
+		stop:        make(chan struct{}),
 	}
 }
 
-// FindBestMatch returns the best available expert for a queue item, or nil.
-func (r *Router) FindBestMatch(item *QueueItem) (*Expert, float64) {
-	candidates := r.Pool.GetAvailableExperts(item.Language, item.Difficulty)
-	if len(candidates) == 0 {
-		return nil, 0
+func itemFor(q *models.Question) QueueItem {
+	return QueueItem{
+		QuestionID: q.ID,
+		AuthorID:   q.AuthorID,
+		Title:      q.Title,
+		Language:   q.Language,
+		Difficulty: string(q.Difficulty),
+		MinElo:     q.MinElo,
+		Bounty:     q.Bounty,
+		EnqueuedAt: q.CreatedAt,
 	}
-
-	diffElo := matchmaker.DifficultyToElo(item.Difficulty)
-
-	var best *Expert
-	var bestScore float64
-
-	for _, expert := range candidates {
-		// Respect minimum Elo requirement
-		if item.MinElo > 0 && expert.GlobalElo < item.MinElo {
-			continue
-		}
-
-		score := matchmaker.ExpertMatchScore(expert.GlobalElo, diffElo)
-		if score > bestScore {
-			bestScore = score
-			best = expert
-		}
-	}
-
-	return best, bestScore
 }
 
-// ProcessQueue iterates pending items and tries to match each one.
-// Returns the list of new matches made during this pass.
-func (r *Router) ProcessQueue() []MatchResult {
-	pending := r.Queue.GetPendingItems()
-	var results []MatchResult
-
-	for _, item := range pending {
-		expert, score := r.FindBestMatch(item)
-		if expert == nil {
-			continue
+// Enqueue starts looking for an expert for a new question.
+func (r *Router) Enqueue(q *models.Question) {
+	item := itemFor(q)
+	r.queue.Enqueue(item)
+	if r.redis != nil {
+		if err := r.redis.PublishQuestion(&item); err != nil {
+			log.Printf("[Router] Redis publish failed (matching in memory only): %v", err)
 		}
-
-		// Record the match
-		if err := r.Queue.MarkMatched(item.QuestionID, expert.UserID); err != nil {
-			log.Printf("[Router] failed to mark matched: %v", err)
-			continue
-		}
-		r.Pool.SetBusy(expert.UserID)
-
-		matchTime := time.Now()
-		result := MatchResult{
-			QuestionID:      item.QuestionID,
-			AuthorID:        item.AuthorID,
-			ExpertID:        expert.UserID,
-			ExpertUsername:   expert.Username,
-			Language:        item.Language,
-			Difficulty:      item.Difficulty,
-			MatchScore:      score,
-			EstResponseSecs: estimateResponseTime(item.Difficulty),
-			MatchedAt:       matchTime,
-		}
-
-		r.mu.Lock()
-		r.History = append(r.History, result)
-		r.mu.Unlock()
-
-		results = append(results, result)
-		log.Printf("[Router] Matched question=%s → expert=%s (score=%.2f, lang=%s, diff=%s)",
-			item.QuestionID, expert.Username, score, item.Language, item.Difficulty)
-
-		r.broadcastMatch(item, result)
 	}
-
-	return results
 }
 
-// broadcastMatch pushes real-time events for a completed match:
-// 1. Global queue update for dashboards (WSEventExpertMatched)
-// 2. Direct notification to the matched expert (WSEventExpertRouted)
-// 3. Notification to the question author (WSEventNotification)
-func (r *Router) broadcastMatch(item *QueueItem, result MatchResult) {
+// Restore puts questions that were open before a restart back in line.
+func (r *Router) Restore(questions []*models.Question) {
+	for _, q := range questions {
+		r.queue.Enqueue(itemFor(q))
+	}
+}
+
+// Complete is called when a question is solved: it leaves the queue and its
+// expert can take new work.
+func (r *Router) Complete(questionID string) {
+	if item, ok := r.queue.Remove(questionID); ok && item.MatchedTo != "" {
+		r.pool.finishJob(item.MatchedTo)
+	}
+}
+
+func (r *Router) JoinPool(e Expert) { r.pool.Join(e) }
+
+// LeavePool takes an expert offline and hands their open questions to others.
+func (r *Router) LeavePool(userID string) {
+	r.pool.Leave(userID)
+	r.queue.ReleaseExpert(userID)
+}
+
+func (r *Router) Experts() []Expert { return r.pool.All() }
+
+func (r *Router) Items() []QueueItem { return r.queue.Items() }
+
+func (r *Router) Stats() QueueStats { return r.queue.Stats() }
+
+// removeOfflineExperts keeps questions from going to people who closed the app.
+func (r *Router) removeOfflineExperts() {
 	if r.broadcaster == nil {
 		return
 	}
+	gone := r.pool.updatePresence(r.broadcaster.IsOnline, r.grace)
+	for _, userID := range gone {
+		r.LeavePool(userID)
+	}
+	if len(gone) > 0 {
+		r.broadcaster.Broadcast(models.WSEvent{Type: models.WSEventQueueUpdate})
+	}
+}
 
-	// 1. Global broadcast for all dashboard viewers
-	r.broadcaster.BroadcastEvent(models.WSEvent{
-		Type:    models.WSEventExpertMatched,
-		Payload: result,
-	})
+// ProcessQueue tries to match every waiting question once.
+func (r *Router) ProcessQueue() []MatchResult {
+	r.removeOfflineExperts()
 
-	// 2. Direct push to the matched expert — "You've been assigned a question"
-	r.broadcaster.SendToUser(result.ExpertID, models.WSEvent{
-		Type: models.WSEventExpertRouted,
-		Payload: map[string]interface{}{
-			"questionId":      item.QuestionID,
-			"language":        item.Language,
-			"difficulty":      item.Difficulty,
-			"bounty":          item.Bounty,
-			"matchScore":      result.MatchScore,
-			"estResponseSecs": result.EstResponseSecs,
-			"message":         "Yeni bir soru size yönlendirildi!",
-		},
-	})
+	var results []MatchResult
+	for _, item := range r.queue.Items() {
+		if item.Status != StatusPending {
+			continue
+		}
+		expert, score, found := r.pool.bestFor(item)
+		if !found || !r.queue.MarkMatched(item.QuestionID, expert.UserID) {
+			continue
+		}
+		r.pool.assignJob(expert.UserID)
 
-	// 3. Notify the question author — "Your question found an expert"
-	r.broadcaster.SendToUser(item.AuthorID, models.WSEvent{
-		Type: models.WSEventNotification,
-		Payload: map[string]interface{}{
-			"kind":            "expert_found",
-			"questionId":      item.QuestionID,
-			"expertId":        result.ExpertID,
-			"expertUsername":   result.ExpertUsername,
-			"matchScore":      result.MatchScore,
-			"estResponseSecs": result.EstResponseSecs,
-			"message":         "Sorunuz bir uzmana yönlendirildi!",
-		},
+		match := MatchResult{
+			QuestionID:      item.QuestionID,
+			QuestionTitle:   item.Title,
+			AuthorID:        item.AuthorID,
+			ExpertID:        expert.UserID,
+			ExpertUsername:  expert.Username,
+			Language:        item.Language,
+			Difficulty:      item.Difficulty,
+			Bounty:          item.Bounty,
+			MatchScore:      score,
+			EstResponseSecs: estimateResponseTime(item.Difficulty),
+			MatchedAt:       time.Now(),
+		}
+		log.Printf("[Router] Matched question %s with %s (score %.2f)", item.QuestionID, expert.Username, score)
+		r.remember(match)
+		if r.onMatch != nil {
+			r.onMatch(match)
+		}
+		r.announce(match)
+		results = append(results, match)
+	}
+	return results
+}
+
+// announce tells dashboards, the expert and the author about a match.
+func (r *Router) announce(match MatchResult) {
+	if r.broadcaster == nil {
+		return
+	}
+	r.broadcaster.Broadcast(models.WSEvent{Type: models.WSEventExpertMatched, Payload: match})
+	r.broadcaster.SendToUser(match.ExpertID, models.WSEvent{Type: models.WSEventExpertRouted, Payload: match})
+	r.broadcaster.SendToUser(match.AuthorID, models.WSEvent{
+		Type:    models.WSEventNotification,
+		Payload: map[string]any{"kind": "expert_found", "match": match},
 	})
 }
 
-// AutoMatch starts a background goroutine that runs ProcessQueue every 5 seconds.
+// AutoMatch processes the queue regularly until Stop is called.
 func (r *Router) AutoMatch() {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(matchInterval)
 	defer ticker.Stop()
-
-	log.Println("[Router] AutoMatch started (interval=5s)")
 	for {
 		select {
 		case <-ticker.C:
-			results := r.ProcessQueue()
-			if len(results) > 0 {
-				log.Printf("[Router] AutoMatch pass: %d new matches", len(results))
-			}
-		case <-r.stopCh:
-			log.Println("[Router] AutoMatch stopped")
+			r.ProcessQueue()
+		case <-r.stop:
 			return
 		}
 	}
 }
 
-// Stop signals the AutoMatch goroutine to exit.
-func (r *Router) Stop() {
-	close(r.stopCh)
+func (r *Router) Stop() { close(r.stop) }
+
+func (r *Router) remember(match MatchResult) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.history = append(r.history, match)
+	r.history = r.history[max(0, len(r.history)-maxHistory):]
 }
 
-// GetHistory returns a copy of the match history.
-func (r *Router) GetHistory() []MatchResult {
+// History returns up to limit of the most recent matches, oldest first.
+func (r *Router) History(limit int) []MatchResult {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-
-	out := make([]MatchResult, len(r.History))
-	copy(out, r.History)
-	return out
+	return append([]MatchResult{}, r.history[max(0, len(r.history)-limit):]...)
 }
 
-// MatchesToday returns the number of matches recorded on the current calendar day.
+// MatchesToday returns the number of matches made since midnight.
 func (r *Router) MatchesToday() int {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	ty, tm, td := time.Now().Date()
+	year, month, day := time.Now().Date()
+	midnight := time.Date(year, month, day, 0, 0, 0, 0, time.Local)
 	count := 0
-	for _, m := range r.History {
-		y, mo, d := m.MatchedAt.Date()
-		if y == ty && mo == tm && d == td {
+	for _, match := range r.History(maxHistory) {
+		if !match.MatchedAt.Before(midnight) {
 			count++
 		}
 	}
 	return count
 }
 
-// GetRedisStats returns Redis Stream statistics, or nil if Redis is not configured.
-func (r *Router) GetRedisStats() map[string]int64 {
-	if r.Redis == nil {
+// RedisStats returns the length of each Redis Stream, or nil without Redis.
+func (r *Router) RedisStats() map[string]int64 {
+	if r.redis == nil {
 		return nil
 	}
-	return r.Redis.GetStreamStats()
+	return r.redis.GetStreamStats()
 }
 
-// estimateResponseTime returns an estimated response time in seconds based on difficulty.
+// estimateResponseTime returns a rough response time in seconds.
 func estimateResponseTime(difficulty string) int {
 	switch difficulty {
 	case "easy":
-		return 300 // 5 min
-	case "medium":
-		return 600 // 10 min
+		return 5 * 60
 	case "hard":
-		return 900 // 15 min
+		return 15 * 60
 	case "expert":
-		return 1200 // 20 min
+		return 20 * 60
 	default:
-		return 600
+		return 10 * 60
 	}
 }

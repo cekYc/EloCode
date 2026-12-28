@@ -1,164 +1,126 @@
 package queue
 
 import (
-	"fmt"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 )
 
-// QueueItem represents a question waiting for expert assignment.
+const (
+	StatusPending = "pending"
+	StatusMatched = "matched"
+)
+
+// QueueItem is a question in matchmaking. It stays here until it is solved.
 type QueueItem struct {
 	QuestionID string    `json:"questionId"`
 	AuthorID   string    `json:"authorId"`
+	Title      string    `json:"title"`
 	Language   string    `json:"language"`
 	Difficulty string    `json:"difficulty"`
 	MinElo     int       `json:"minElo"`
 	Bounty     int       `json:"bounty"`
 	EnqueuedAt time.Time `json:"enqueuedAt"`
 	MatchedTo  string    `json:"matchedTo"` // expert user ID once matched
-	Status     string    `json:"status"`    // pending, matched, expired, cancelled
+	Status     string    `json:"status"`
 }
 
-// QueueStats holds aggregate statistics about the matchmaking queue.
 type QueueStats struct {
-	TotalPending   int            `json:"totalPending"`
-	TotalMatched   int            `json:"totalMatched"`
-	AvgWaitSeconds float64        `json:"avgWaitSeconds"`
-	DepthByLang    map[string]int `json:"depthByLanguage"`
+	TotalPending   int
+	TotalMatched   int
+	AvgWaitSeconds float64 // of the questions still waiting
 }
 
-// MatchmakerQueue is a priority-based, thread-safe matchmaking queue.
+// MatchmakerQueue is a thread-safe queue ordered by bounty, then by waiting time.
 type MatchmakerQueue struct {
-	items []*QueueItem
 	mu    sync.RWMutex
+	items []QueueItem
 }
 
-// NewMatchmakerQueue creates a new empty queue.
 func NewMatchmakerQueue() *MatchmakerQueue {
-	return &MatchmakerQueue{
-		items: make([]*QueueItem, 0),
-	}
+	return &MatchmakerQueue{}
 }
 
-// Enqueue adds an item to the queue, then re-sorts by priority.
-func (q *MatchmakerQueue) Enqueue(item *QueueItem) {
+func (q *MatchmakerQueue) Enqueue(item QueueItem) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-
-	item.Status = "pending"
-	item.EnqueuedAt = time.Now()
+	item.Status = StatusPending
+	if item.EnqueuedAt.IsZero() {
+		item.EnqueuedAt = time.Now()
+	}
 	q.items = append(q.items, item)
-	q.sortLocked()
+	slices.SortStableFunc(q.items, func(a, b QueueItem) int {
+		if a.Bounty != b.Bounty {
+			return b.Bounty - a.Bounty
+		}
+		return a.EnqueuedAt.Compare(b.EnqueuedAt)
+	})
 }
 
-// Dequeue removes and returns the highest-priority pending item, or nil.
-func (q *MatchmakerQueue) Dequeue() *QueueItem {
+// Remove takes a question out of the queue and returns it.
+func (q *MatchmakerQueue) Remove(questionID string) (QueueItem, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-
-	for i, item := range q.items {
-		if item.Status == "pending" {
-			q.items = append(q.items[:i], q.items[i+1:]...)
-			return item
-		}
+	i := q.index(questionID)
+	if i < 0 {
+		return QueueItem{}, false
 	}
-	return nil
+	item := q.items[i]
+	q.items = slices.Delete(q.items, i, i+1)
+	return item, true
 }
 
-// RemoveByID removes an item by its QuestionID. Returns an error if not found.
-func (q *MatchmakerQueue) RemoveByID(questionID string) error {
+// MarkMatched assigns a waiting question to an expert. It reports false when the
+// question is gone or was matched already.
+func (q *MatchmakerQueue) MarkMatched(questionID, expertID string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-
-	for i, item := range q.items {
-		if item.QuestionID == questionID {
-			q.items = append(q.items[:i], q.items[i+1:]...)
-			return nil
-		}
+	i := q.index(questionID)
+	if i < 0 || q.items[i].Status != StatusPending {
+		return false
 	}
-	return fmt.Errorf("queue item %s not found", questionID)
+	q.items[i].Status = StatusMatched
+	q.items[i].MatchedTo = expertID
+	return true
 }
 
-// GetAllItems returns a snapshot of every item in the queue, regardless of status.
-// Items keep their priority order (bounty desc, then oldest first).
-func (q *MatchmakerQueue) GetAllItems() []*QueueItem {
-	q.mu.RLock()
-	defer q.mu.RUnlock()
-
-	out := make([]*QueueItem, len(q.items))
-	copy(out, q.items)
-	return out
-}
-
-// GetPendingItems returns a snapshot of all items with status "pending".
-func (q *MatchmakerQueue) GetPendingItems() []*QueueItem {
-	q.mu.RLock()
-	defer q.mu.RUnlock()
-
-	pending := make([]*QueueItem, 0)
-	for _, item := range q.items {
-		if item.Status == "pending" {
-			pending = append(pending, item)
-		}
-	}
-	return pending
-}
-
-// MarkMatched sets the item status to matched and records the expert.
-func (q *MatchmakerQueue) MarkMatched(questionID, expertID string) error {
+// ReleaseExpert puts the questions of an expert who left back in line.
+func (q *MatchmakerQueue) ReleaseExpert(expertID string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-
-	for _, item := range q.items {
-		if item.QuestionID == questionID {
-			item.Status = "matched"
-			item.MatchedTo = expertID
-			return nil
+	for i := range q.items {
+		if q.items[i].MatchedTo == expertID {
+			q.items[i].Status = StatusPending
+			q.items[i].MatchedTo = ""
 		}
 	}
-	return fmt.Errorf("queue item %s not found", questionID)
 }
 
-// GetQueueStatus computes aggregate statistics.
-func (q *MatchmakerQueue) GetQueueStatus() QueueStats {
+// Items returns a snapshot in priority order.
+func (q *MatchmakerQueue) Items() []QueueItem {
 	q.mu.RLock()
 	defer q.mu.RUnlock()
+	return append([]QueueItem{}, q.items...)
+}
 
-	stats := QueueStats{
-		DepthByLang: make(map[string]int),
-	}
-
-	now := time.Now()
-	var totalWait float64
-	pendingCount := 0
-
-	for _, item := range q.items {
-		switch item.Status {
-		case "pending":
+func (q *MatchmakerQueue) Stats() QueueStats {
+	var stats QueueStats
+	var waited time.Duration
+	for _, item := range q.Items() {
+		if item.Status == StatusPending {
 			stats.TotalPending++
-			stats.DepthByLang[item.Language]++
-			totalWait += now.Sub(item.EnqueuedAt).Seconds()
-			pendingCount++
-		case "matched":
+			waited += time.Since(item.EnqueuedAt)
+		} else {
 			stats.TotalMatched++
 		}
 	}
-
-	if pendingCount > 0 {
-		stats.AvgWaitSeconds = totalWait / float64(pendingCount)
+	if stats.TotalPending > 0 {
+		stats.AvgWaitSeconds = waited.Seconds() / float64(stats.TotalPending)
 	}
-
 	return stats
 }
 
-// sortLocked sorts items by bounty descending, then by enqueue time ascending.
-// Must be called with mu held.
-func (q *MatchmakerQueue) sortLocked() {
-	sort.SliceStable(q.items, func(i, j int) bool {
-		if q.items[i].Bounty != q.items[j].Bounty {
-			return q.items[i].Bounty > q.items[j].Bounty
-		}
-		return q.items[i].EnqueuedAt.Before(q.items[j].EnqueuedAt)
-	})
+// index must be called with mu held.
+func (q *MatchmakerQueue) index(questionID string) int {
+	return slices.IndexFunc(q.items, func(item QueueItem) bool { return item.QuestionID == questionID })
 }

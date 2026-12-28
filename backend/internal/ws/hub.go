@@ -1,326 +1,298 @@
+// Package ws delivers live events to connected browsers and runs the shared
+// editing rooms.
 package ws
 
 import (
 	"encoding/json"
 	"log"
+	"sort"
 	"sync"
 	"time"
 
 	"github.com/gofiber/contrib/websocket"
+
 	"github.com/elocode/backend/internal/models"
 )
 
 const (
-	// Maximum offline messages buffered per user.
-	maxOfflineMessages = 100
-	// Interval between WebSocket pings.
-	pingInterval = 30 * time.Second
-	// How long to wait for a pong reply.
-	pongTimeout = 10 * time.Second
+	maxOfflineMessages = 100       // kept per user until they reconnect
+	maxMessageSize     = 512 << 10 // bytes accepted from a client
+	sendBuffer         = 256
+	pingInterval       = 30 * time.Second
+	pongTimeout        = 10 * time.Second
+	writeTimeout       = 10 * time.Second
 )
 
-// Hub manages all WebSocket connections, offline queues, and collaborative review rooms.
+// Identity is who a connection belongs to. It comes from a verified token, never
+// from what the client claims. The zero value is an anonymous spectator.
+type Identity struct {
+	UserID   string `json:"userId"`
+	Username string `json:"username"`
+}
+
+func (i Identity) anonymous() bool { return i.UserID == "" }
+
+// client is one connection. A user with two open tabs has two.
+type client struct {
+	Identity
+	send chan []byte // closed when the connection ends
+	room string
+}
+
+type room struct {
+	members map[*client]bool
+	code    json.RawMessage // the latest code_edit, so people joining later see it
+}
+
 type Hub struct {
-	mu           sync.RWMutex
-	clients      map[string]*Client            // userID -> Client
-	offlineQueue map[string][][]byte           // userID -> buffered messages
-	rooms        map[string]map[string]*Client // roomID -> (userID -> Client)
-	broadcast    chan models.WSEvent
-	register     chan *Client
-	unregister   chan *Client
-}
-
-// ClientMeta holds metadata about a connection.
-type ClientMeta struct {
-	ConnectedAt  time.Time `json:"connectedAt"`
-	LastActivity time.Time `json:"lastActivity"`
-}
-
-type Client struct {
-	UserID    string
-	RoomID    string
-	Conn      *websocket.Conn
-	Send      chan []byte
-	Hub       *Hub
-	Languages []string // subscribed languages
-	Meta      ClientMeta
+	mu      sync.Mutex
+	clients map[*client]bool
+	rooms   map[string]*room
+	offline map[string][][]byte // user ID -> messages waiting for them
 }
 
 func NewHub() *Hub {
 	return &Hub{
-		clients:      make(map[string]*Client),
-		offlineQueue: make(map[string][][]byte),
-		rooms:        make(map[string]map[string]*Client),
-		broadcast:    make(chan models.WSEvent, 256),
-		register:     make(chan *Client),
-		unregister:   make(chan *Client),
+		clients: make(map[*client]bool),
+		rooms:   make(map[string]*room),
+		offline: make(map[string][][]byte),
 	}
 }
 
-func (h *Hub) Run() {
-	for {
-		select {
-		case client := <-h.register:
-			h.mu.Lock()
-			h.clients[client.UserID] = client
-			// Deliver any queued offline messages
-			if msgs, ok := h.offlineQueue[client.UserID]; ok && len(msgs) > 0 {
-				log.Printf("[WS] Delivering %d offline messages to %s", len(msgs), client.UserID)
-				for _, msg := range msgs {
-					select {
-					case client.Send <- msg:
-					default:
-						// Buffer full, discard oldest
-					}
-				}
-				delete(h.offlineQueue, client.UserID)
-			}
-			h.mu.Unlock()
-			log.Printf("[WS] Client connected: %s (online=%d)", client.UserID, h.getOnlineCountLocked())
-
-		case client := <-h.unregister:
-			h.mu.Lock()
-			if _, ok := h.clients[client.UserID]; ok {
-				if client.RoomID != "" {
-					if room, exists := h.rooms[client.RoomID]; exists {
-						delete(room, client.UserID)
-						if len(room) == 0 {
-							delete(h.rooms, client.RoomID)
-						}
-					}
-				}
-				delete(h.clients, client.UserID)
-				close(client.Send)
-			}
-			h.mu.Unlock()
-			log.Printf("[WS] Client disconnected: %s", client.UserID)
-
-		case event := <-h.broadcast:
-			data, err := json.Marshal(event)
-			if err != nil {
-				log.Printf("[WS] Marshal error: %v", err)
-				continue
-			}
-			h.mu.RLock()
-			for _, client := range h.clients {
-				select {
-				case client.Send <- data:
-					client.Meta.LastActivity = time.Now()
-				default:
-					// Client buffer full, skip
-				}
-			}
-			h.mu.RUnlock()
-		}
-	}
-}
-
-// JoinRoom adds a client to a collaborative review arena room
-func (h *Hub) JoinRoom(roomID, userID string) {
+// Broadcast sends an event to everyone.
+func (h *Hub) Broadcast(event models.WSEvent) {
+	data := encode(event)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.rooms[roomID]; !ok {
-		h.rooms[roomID] = make(map[string]*Client)
-	}
-	if cl, ok := h.clients[userID]; ok {
-		cl.RoomID = roomID
-		h.rooms[roomID][userID] = cl
-	}
-	log.Printf("[WS-Arena] User %s joined room %s (occupants=%d)", userID, roomID, len(h.rooms[roomID]))
-}
-
-// LeaveRoom removes a client from a review room
-func (h *Hub) LeaveRoom(roomID, userID string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if room, ok := h.rooms[roomID]; ok {
-		delete(room, userID)
-		if len(room) == 0 {
-			delete(h.rooms, roomID)
-		}
-	}
-	if cl, ok := h.clients[userID]; ok {
-		if cl.RoomID == roomID {
-			cl.RoomID = ""
-		}
-	}
-	log.Printf("[WS-Arena] User %s left room %s", userID, roomID)
-}
-
-// BroadcastToRoom sends a WebSocket event to all peers in a room except the sender
-func (h *Hub) BroadcastToRoom(roomID, senderUserID string, event models.WSEvent) {
-	data, err := json.Marshal(event)
-	if err != nil {
-		return
-	}
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	room, ok := h.rooms[roomID]
-	if !ok {
-		return
-	}
-	for id, cl := range room {
-		if id == senderUserID {
-			continue
-		}
-		select {
-		case cl.Send <- data:
-			cl.Meta.LastActivity = time.Now()
-		default:
-		}
+	for c := range h.clients {
+		c.push(data)
 	}
 }
 
-// BroadcastEvent sends an event to all connected clients
-func (h *Hub) BroadcastEvent(event models.WSEvent) {
-	h.broadcast <- event
-}
-
-// SendToUser sends an event to a specific user. If offline, the message is buffered.
+// SendToUser sends an event to all of a user's connections, or keeps it until
+// they are back online.
 func (h *Hub) SendToUser(userID string, event models.WSEvent) {
-	data, err := json.Marshal(event)
-	if err != nil {
-		return
-	}
-
+	data := encode(event)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	client, ok := h.clients[userID]
-	if ok {
-		select {
-		case client.Send <- data:
-			client.Meta.LastActivity = time.Now()
-		default:
+	online := false
+	for c := range h.clients {
+		if c.UserID == userID {
+			c.push(data)
+			online = true
 		}
+	}
+	if online {
 		return
 	}
-
-	queue := h.offlineQueue[userID]
-	if len(queue) >= maxOfflineMessages {
-		queue = queue[1:]
-	}
-	h.offlineQueue[userID] = append(queue, data)
-	log.Printf("[WS] Queued offline message for %s (buffered=%d)", userID, len(h.offlineQueue[userID]))
+	waiting := append(h.offline[userID], data)
+	h.offline[userID] = waiting[max(0, len(waiting)-maxOfflineMessages):]
 }
 
-// Register adds a client to the hub
-func (h *Hub) Register(client *Client) {
-	h.register <- client
-}
-
-// Unregister removes a client from the hub
-func (h *Hub) Unregister(client *Client) {
-	h.unregister <- client
-}
-
-// HandleConnection manages the lifecycle of a WebSocket connection & live collaborative rooms
-func (h *Hub) HandleConnection(c *websocket.Conn, userID string) {
-	now := time.Now()
-	client := &Client{
-		UserID: userID,
-		Conn:   c,
-		Send:   make(chan []byte, 256),
-		Hub:    h,
-		Meta: ClientMeta{
-			ConnectedAt:  now,
-			LastActivity: now,
-		},
-	}
-
-	h.Register(client)
-	defer h.Unregister(client)
-
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		pingTicker := time.NewTicker(pingInterval)
-		defer pingTicker.Stop()
-
-		for {
-			select {
-			case msg, ok := <-client.Send:
-				if !ok {
-					return
-				}
-				if err := c.WriteMessage(websocket.TextMessage, msg); err != nil {
-					return
-				}
-			case <-pingTicker.C:
-				if err := c.WriteMessage(websocket.PingMessage, nil); err != nil {
-					return
-				}
-			}
+// OnlineCount returns how many people are connected. Tabs of the same user count once.
+func (h *Hub) OnlineCount() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	count := 0
+	users := make(map[string]bool)
+	for c := range h.clients {
+		if c.anonymous() || !users[c.UserID] {
+			count++
 		}
+		users[c.UserID] = true
+	}
+	return count
+}
+
+// IsOnline reports whether a user has at least one open connection.
+func (h *Hub) IsOnline(userID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.UserID == userID {
+			return true
+		}
+	}
+	return false
+}
+
+// Serve handles a connection until it closes.
+func (h *Hub) Serve(conn *websocket.Conn, who Identity) {
+	c := h.connect(who)
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		writeLoop(conn, c.send)
 	}()
 
-	c.SetPongHandler(func(appData string) error {
-		h.mu.Lock()
-		if cl, ok := h.clients[userID]; ok {
-			cl.Meta.LastActivity = time.Now()
-		}
-		h.mu.Unlock()
-		return nil
-	})
-
+	conn.SetReadLimit(maxMessageSize)
+	alive := func(string) error { return conn.SetReadDeadline(time.Now().Add(pingInterval + pongTimeout)) }
+	_ = alive("")
+	conn.SetPongHandler(alive)
 	for {
-		_, msg, err := c.ReadMessage()
+		_, message, err := conn.ReadMessage()
 		if err != nil {
 			break
 		}
-		h.mu.Lock()
-		if cl, ok := h.clients[userID]; ok {
-			cl.Meta.LastActivity = time.Now()
-		}
-		h.mu.Unlock()
+		h.receive(c, message)
+	}
 
-		// Parse room collaboration signals
-		var event models.WSEvent
-		if err := json.Unmarshal(msg, &event); err == nil && event.RoomID != "" {
-			switch event.Type {
-			case models.WSEventRoomJoin:
-				h.JoinRoom(event.RoomID, userID)
-			case models.WSEventRoomLeave:
-				h.LeaveRoom(event.RoomID, userID)
-			case models.WSEventCodeEdit, models.WSEventCursorMove, models.WSEventCommentAdd, models.WSEventSandboxRun:
-				h.BroadcastToRoom(event.RoomID, userID, event)
+	h.disconnect(c)
+	<-written // conn is reused once we return, so the writer must be done with it
+}
+
+// writeLoop is the only place that writes to the connection.
+func writeLoop(conn *websocket.Conn, messages <-chan []byte) {
+	ping := time.NewTicker(pingInterval)
+	defer ping.Stop()
+	for {
+		kind, data := websocket.PingMessage, []byte(nil)
+		select {
+		case message, open := <-messages:
+			if !open {
+				return
+			}
+			kind, data = websocket.TextMessage, message
+		case <-ping.C:
+		}
+		_ = conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+		if err := conn.WriteMessage(kind, data); err != nil {
+			return
+		}
+	}
+}
+
+func (h *Hub) connect(who Identity) *client {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := &client{Identity: who, send: make(chan []byte, sendBuffer)}
+	h.clients[c] = true
+	if !who.anonymous() {
+		for _, message := range h.offline[who.UserID] {
+			c.push(message)
+		}
+		delete(h.offline, who.UserID)
+	}
+	return c
+}
+
+func (h *Hub) disconnect(c *client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.leaveRoom(c)
+	delete(h.clients, c)
+	close(c.send)
+}
+
+// receive handles a message from a client. Anyone may watch a room; only
+// signed-in users can change what others see.
+func (h *Hub) receive(c *client, message []byte) {
+	var event struct {
+		Type    models.WSEventType         `json:"type"`
+		RoomID  string                     `json:"roomId"`
+		Payload map[string]json.RawMessage `json:"payload"`
+	}
+	if json.Unmarshal(message, &event) != nil {
+		return
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch event.Type {
+	case models.WSEventRoomJoin:
+		if event.RoomID != "" {
+			h.joinRoom(c, event.RoomID)
+		}
+	case models.WSEventRoomLeave:
+		h.leaveRoom(c)
+	case models.WSEventCodeEdit, models.WSEventSandboxRun:
+		r := h.rooms[c.room]
+		if r == nil || c.anonymous() || event.Payload == nil {
+			return
+		}
+		event.Payload["author"], _ = json.Marshal(c.Username)
+		data := encode(models.WSEvent{Type: event.Type, RoomID: c.room, Payload: event.Payload})
+		if event.Type == models.WSEventCodeEdit {
+			r.code = data
+		}
+		for member := range r.members {
+			if member != c {
+				member.push(data)
 			}
 		}
 	}
-
-	<-done
 }
 
-func (h *Hub) GetOnlineCount() int {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return len(h.clients)
-}
+// --- Rooms. Callers must hold mu. ---
 
-func (h *Hub) getOnlineCountLocked() int {
-	return len(h.clients)
-}
-
-func (h *Hub) GetOnlineUsers() []string {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-
-	users := make([]string, 0, len(h.clients))
-	for id := range h.clients {
-		users = append(users, id)
+func (h *Hub) joinRoom(c *client, id string) {
+	h.leaveRoom(c)
+	r := h.rooms[id]
+	if r == nil {
+		r = &room{members: make(map[*client]bool)}
+		h.rooms[id] = r
 	}
-	return users
+	r.members[c] = true
+	c.room = id
+	if r.code != nil {
+		c.push(r.code)
+	}
+	r.announceMembers(id)
 }
 
-func (h *Hub) IsOnline(userID string) bool {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	_, ok := h.clients[userID]
-	return ok
+func (h *Hub) leaveRoom(c *client) {
+	r := h.rooms[c.room]
+	if r == nil {
+		return
+	}
+	delete(r.members, c)
+	if len(r.members) == 0 {
+		delete(h.rooms, c.room)
+	} else {
+		r.announceMembers(c.room)
+	}
+	c.room = ""
 }
 
-func (h *Hub) GetOfflineQueueSize(userID string) int {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return len(h.offlineQueue[userID])
+func (r *room) announceMembers(id string) {
+	seen := make(map[string]bool)
+	users := []Identity{}
+	spectators := 0
+	for member := range r.members {
+		switch {
+		case member.anonymous():
+			spectators++
+		case !seen[member.UserID]:
+			seen[member.UserID] = true
+			users = append(users, member.Identity)
+		}
+	}
+	sort.Slice(users, func(i, j int) bool { return users[i].Username < users[j].Username })
+	data := encode(models.WSEvent{
+		Type:    models.WSEventRoomPresence,
+		RoomID:  id,
+		Payload: map[string]any{"users": users, "spectators": spectators},
+	})
+	for member := range r.members {
+		member.push(data)
+	}
+}
+
+// push queues a message, dropping it when the client is too slow to keep up.
+// Callers must hold the hub's lock, which guarantees send is still open.
+func (c *client) push(message []byte) {
+	select {
+	case c.send <- message:
+	default:
+		log.Printf("[WS] Dropped a message for %q: connection too slow", c.Username)
+	}
+}
+
+func encode(event models.WSEvent) []byte {
+	data, err := json.Marshal(event)
+	if err != nil {
+		log.Printf("[WS] Cannot encode %s event: %v", event.Type, err)
+	}
+	return data
 }

@@ -3,567 +3,532 @@ package database
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"math"
-	"sort"
-	"strings"
 	"time"
 
-	"github.com/elocode/backend/internal/matchmaker"
 	"github.com/elocode/backend/internal/models"
+	"github.com/elocode/backend/migrations"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	connectTimeout = 30 * time.Second // the database may still be starting
+	queryTimeout   = 10 * time.Second
+
+	maxEloHistory = 500
 )
 
 type PostgresStore struct {
 	pool *pgxpool.Pool
 }
 
-func NewPostgresStore(dbURL string) (*PostgresStore, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	config, err := pgxpool.ParseConfig(dbURL)
+func NewPostgresStore(databaseURL string) (*PostgresStore, error) {
+	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid DATABASE_URL: %w", err)
 	}
 	config.MaxConns = 25
 	config.MinConns = 2
 
+	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
+	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create pool: %w", err)
+		return nil, fmt.Errorf("create pool: %w", err)
+	}
+	for {
+		if err = pool.Ping(ctx); err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			pool.Close()
+			return nil, fmt.Errorf("connect: %w", err)
+		case <-time.After(time.Second):
+		}
 	}
 
-	if err := pool.Ping(ctx); err != nil {
-		return nil, fmt.Errorf("failed to ping postgres: %w", err)
+	s := &PostgresStore{pool: pool}
+	if err := s.migrate(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
 	}
-
-	return &PostgresStore{pool: pool}, nil
+	return s, nil
 }
 
-// --- Helper Scanners ---
+func (s *PostgresStore) Close() { s.pool.Close() }
 
-func scanUser(row pgx.Row) (*models.User, error) {
-	u := &models.User{}
-	var statsBytes, elosBytes []byte
-	err := row.Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.AvatarURL, &u.Bio,
-		&u.GlobalElo, &u.Tokens, &u.Rank, &u.Division, &u.RankLabel,
-		&statsBytes, &elosBytes, &u.CreatedAt, &u.UpdatedAt,
-	)
+func (s *PostgresStore) migrate(ctx context.Context) error {
+	files, err := migrations.Files.ReadDir(".")
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Servers starting at the same time take turns.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(3729)"); err != nil {
+			return err
+		}
+		for _, file := range files {
+			sql, err := migrations.Files.ReadFile(file.Name())
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, string(sql)); err != nil {
+				return fmt.Errorf("%s: %w", file.Name(), err)
+			}
+		}
+		return nil
+	})
+}
+
+func queryContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), queryTimeout)
+}
+
+// inTx runs fn in a transaction that commits only when fn succeeds.
+func (s *PostgresStore) inTx(fn func(ctx context.Context, tx pgx.Tx) error) error {
+	ctx, cancel := queryContext()
+	defer cancel()
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(ctx, tx) })
+}
+
+// querier is implemented by both the pool and a transaction.
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// queryOne returns the single matching row, or a "<what> not found" error.
+func queryOne[T any](ctx context.Context, db querier, what string, scan pgx.RowToFunc[*T], sql string, args ...any) (*T, error) {
+	rows, err := db.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
-	_ = json.Unmarshal(statsBytes, &u.Stats)
-	_ = json.Unmarshal(elosBytes, &u.EloRatings)
+	value, err := pgx.CollectExactlyOneRow(rows, scan)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, reject(ErrNotFound, "%s not found", what)
+	}
+	return value, err
+}
+
+func queryAll[T any](ctx context.Context, db querier, scan pgx.RowToFunc[T], sql string, args ...any) ([]T, error) {
+	rows, err := db.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scan)
+}
+
+// --- Row mapping ---
+
+const (
+	userColumns = `id, username, email, password_hash, avatar_url, bio, global_elo, tokens,
+		rank, division, rank_label, stats, elo_ratings, created_at, updated_at`
+	questionColumns = `id, author_id, title, description, code, anonymized_code, language, tags,
+		difficulty, min_elo, bounty, status, view_count, answer_count,
+		COALESCE(matched_expert_id, ''), matched_at, created_at, updated_at`
+	answerColumns = `id, question_id, author_id, code, explanation, upvotes, downvotes,
+		elo_awarded, is_accepted, created_at`
+)
+
+func scanUser(row pgx.CollectableRow) (*models.User, error) {
+	u := &models.User{}
+	var stats, ratings []byte
+	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.AvatarURL, &u.Bio, &u.GlobalElo, &u.Tokens,
+		&u.Rank, &u.Division, &u.RankLabel, &stats, &ratings, &u.CreatedAt, &u.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(stats, &u.Stats); err != nil {
+		return nil, fmt.Errorf("user %s has invalid stats: %w", u.ID, err)
+	}
+	if err := json.Unmarshal(ratings, &u.EloRatings); err != nil {
+		return nil, fmt.Errorf("user %s has invalid ratings: %w", u.ID, err)
+	}
 	if u.EloRatings == nil {
 		u.EloRatings = make(map[string]int)
 	}
 	return u, nil
 }
 
-func (s *PostgresStore) saveUser(ctx context.Context, tx pgx.Tx, u *models.User) error {
-	statsBytes, _ := json.Marshal(u.Stats)
-	elosBytes, _ := json.Marshal(u.EloRatings)
-	query := `
-		INSERT INTO users (
-			id, username, email, password_hash, avatar_url, bio,
-			global_elo, tokens, rank, division, rank_label,
-			stats, elo_ratings, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-		ON CONFLICT (id) DO UPDATE SET
-			global_elo = EXCLUDED.global_elo,
-			tokens = EXCLUDED.tokens,
-			rank = EXCLUDED.rank,
-			division = EXCLUDED.division,
-			rank_label = EXCLUDED.rank_label,
-			stats = EXCLUDED.stats,
-			elo_ratings = EXCLUDED.elo_ratings,
-			updated_at = EXCLUDED.updated_at`
-
-	args := []interface{}{
-		u.ID, u.Username, u.Email, u.PasswordHash, u.AvatarURL, u.Bio,
-		u.GlobalElo, u.Tokens, u.Rank, u.Division, u.RankLabel,
-		statsBytes, elosBytes, u.CreatedAt, time.Now(),
-	}
-	if tx != nil {
-		_, err := tx.Exec(ctx, query, args...)
-		return err
-	}
-	_, err := s.pool.Exec(ctx, query, args...)
-	return err
+func scanQuestion(row pgx.CollectableRow) (*models.Question, error) {
+	q := &models.Question{}
+	err := row.Scan(&q.ID, &q.AuthorID, &q.Title, &q.Description, &q.Code, &q.AnonymizedCode, &q.Language, &q.Tags,
+		&q.Difficulty, &q.MinElo, &q.Bounty, &q.Status, &q.ViewCount, &q.AnswerCount,
+		&q.MatchedExpertID, &q.MatchedAt, &q.CreatedAt, &q.UpdatedAt)
+	return q, err
 }
 
-// --- User Operations ---
+func scanAnswer(row pgx.CollectableRow) (*models.Answer, error) {
+	a := &models.Answer{}
+	err := row.Scan(&a.ID, &a.QuestionID, &a.AuthorID, &a.Code, &a.Explanation, &a.Upvotes, &a.Downvotes,
+		&a.EloAwarded, &a.IsAccepted, &a.CreatedAt)
+	return a, err
+}
+
+func scanEloChange(row pgx.CollectableRow) (models.EloChange, error) {
+	var h models.EloChange
+	err := row.Scan(&h.ID, &h.UserID, &h.Language, &h.OldElo, &h.NewElo, &h.Delta, &h.Reason, &h.RelatedID, &h.CreatedAt)
+	return h, err
+}
+
+// --- Users ---
 
 func (s *PostgresStore) CreateUser(username, email, passwordHash string) (*models.User, error) {
-	ctx := context.Background()
+	ctx, cancel := queryContext()
+	defer cancel()
+	errTaken := reject(ErrConflict, "email or username already registered")
 
-	var count int
-	err := s.pool.QueryRow(ctx, "SELECT COUNT(*) FROM users WHERE email = $1 OR username = $2", email, username).Scan(&count)
+	var taken bool
+	if err := s.pool.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($2))",
+		username, email).Scan(&taken); err != nil {
+		return nil, err
+	}
+	if taken {
+		return nil, errTaken
+	}
+
+	u := newUser(username, email, passwordHash)
+	stats, _ := json.Marshal(u.Stats)
+	ratings, _ := json.Marshal(u.EloRatings)
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO users (id, username, email, password_hash, avatar_url, bio, global_elo, tokens,
+			rank, division, rank_label, stats, elo_ratings, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+		u.ID, u.Username, u.Email, u.PasswordHash, u.AvatarURL, u.Bio, u.GlobalElo, u.Tokens,
+		u.Rank, u.Division, u.RankLabel, stats, ratings, u.CreatedAt, u.UpdatedAt)
+
+	const uniqueViolation = "23505" // two sign-ups at the same moment
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		return nil, errTaken
+	}
 	if err != nil {
 		return nil, err
 	}
-	if count > 0 {
-		return nil, fmt.Errorf("email or username already registered")
-	}
-
-	user := &models.User{
-		ID:           uuid.New().String(),
-		Username:     username,
-		Email:        email,
-		PasswordHash: passwordHash,
-		AvatarURL:    fmt.Sprintf("https://api.dicebear.com/9.x/identicon/svg?seed=%s", username),
-		EloRatings:   make(map[string]int),
-		GlobalElo:    matchmaker.DefaultElo,
-		Tokens:       500,
-		Stats:        models.UserStats{},
-		CreatedAt:    time.Now(),
-		UpdatedAt:    time.Now(),
-	}
-	tier, div := models.RankFor(user.GlobalElo)
-	user.Rank = tier
-	user.Division = div
-	user.RankLabel = models.RankLabel(user.GlobalElo)
-
-	if err := s.saveUser(ctx, nil, user); err != nil {
-		return nil, err
-	}
-	return user, nil
+	return u, nil
 }
 
 func (s *PostgresStore) GetUserByID(id string) (*models.User, error) {
-	ctx := context.Background()
-	query := `SELECT id, username, email, password_hash, avatar_url, bio, global_elo, tokens, rank, division, rank_label, stats, elo_ratings, created_at, updated_at FROM users WHERE id = $1`
-	u, err := scanUser(s.pool.QueryRow(ctx, query, id))
-	if err == pgx.ErrNoRows {
-		return nil, fmt.Errorf("user not found")
-	}
-	return u, err
+	ctx, cancel := queryContext()
+	defer cancel()
+	return queryOne(ctx, s.pool, "user", scanUser, "SELECT "+userColumns+" FROM users WHERE id = $1", id)
 }
 
 func (s *PostgresStore) GetUserByEmail(email string) (*models.User, error) {
-	ctx := context.Background()
-	query := `SELECT id, username, email, password_hash, avatar_url, bio, global_elo, tokens, rank, division, rank_label, stats, elo_ratings, created_at, updated_at FROM users WHERE email = $1`
-	u, err := scanUser(s.pool.QueryRow(ctx, query, email))
-	if err == pgx.ErrNoRows {
-		return nil, fmt.Errorf("user not found")
-	}
-	return u, err
+	ctx, cancel := queryContext()
+	defer cancel()
+	return queryOne(ctx, s.pool, "user", scanUser, "SELECT "+userColumns+" FROM users WHERE LOWER(email) = LOWER($1)", email)
 }
 
-func (s *PostgresStore) GetAllUsers() []*models.User {
-	ctx := context.Background()
-	query := `SELECT id, username, email, password_hash, avatar_url, bio, global_elo, tokens, rank, division, rank_label, stats, elo_ratings, created_at, updated_at FROM users`
-	rows, err := s.pool.Query(ctx, query)
+// usersByID loads several users with one query.
+func usersByID(ctx context.Context, db querier, ids []string) (map[string]*models.User, error) {
+	users, err := queryAll(ctx, db, scanUser, "SELECT "+userColumns+" FROM users WHERE id = ANY($1)", ids)
 	if err != nil {
-		return []*models.User{}
+		return nil, err
 	}
-	defer rows.Close()
-
-	var users []*models.User
-	for rows.Next() {
-		if u, err := scanUser(rows); err == nil {
-			users = append(users, u)
-		}
+	byID := make(map[string]*models.User, len(users))
+	for _, u := range users {
+		byID[u.ID] = u
 	}
-	return users
+	return byID, nil
 }
 
-func (s *PostgresStore) UpdateUserElo(userID, language string, newElo, delta int, reason, relatedID string) error {
-	ctx := context.Background()
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-
-	u, err := s.GetUserByID(userID)
-	if err != nil {
-		return err
-	}
-	oldElo := u.EloRatings[language]
-	u.EloRatings[language] = newElo
-
-	total := 0
-	count := 0
-	for _, elo := range u.EloRatings {
-		total += elo
-		count++
-	}
-	if count > 0 {
-		u.GlobalElo = total / count
-	}
-	tier, div := models.RankFor(u.GlobalElo)
-	u.Rank = tier
-	u.Division = div
-	u.RankLabel = models.RankLabel(u.GlobalElo)
-
-	if err := s.saveUser(ctx, tx, u); err != nil {
-		return err
-	}
-
-	histQuery := `INSERT INTO elo_history (id, user_id, language, old_elo, new_elo, delta, reason, related_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
-	_, err = tx.Exec(ctx, histQuery, uuid.New().String(), userID, language, oldElo, newElo, delta, reason, relatedID, time.Now())
-	if err != nil {
-		return err
-	}
-
-	return tx.Commit(ctx)
+// lockUser loads a user and keeps others from changing it until tx ends, so two
+// payments at the same moment cannot both spend the same balance.
+func lockUser(ctx context.Context, tx pgx.Tx, id string) (*models.User, error) {
+	return queryOne(ctx, tx, "user", scanUser, "SELECT "+userColumns+" FROM users WHERE id = $1 FOR UPDATE", id)
 }
 
-// --- Question Operations ---
+// saveUser writes the fields the rules can change.
+func saveUser(ctx context.Context, tx pgx.Tx, u *models.User) error {
+	stats, _ := json.Marshal(u.Stats)
+	ratings, _ := json.Marshal(u.EloRatings)
+	_, err := tx.Exec(ctx, `
+		UPDATE users SET global_elo = $2, tokens = $3, rank = $4, division = $5, rank_label = $6,
+			stats = $7, elo_ratings = $8, updated_at = NOW()
+		WHERE id = $1`,
+		u.ID, u.GlobalElo, u.Tokens, u.Rank, u.Division, u.RankLabel, stats, ratings)
+	return err
+}
+
+// --- Questions ---
 
 func (s *PostgresStore) CreateQuestion(q *models.Question) error {
-	ctx := context.Background()
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-
-	if q.Bounty > 0 {
-		author, err := s.GetUserByID(q.AuthorID)
+	return s.inTx(func(ctx context.Context, tx pgx.Tx) error {
+		author, err := lockUser(ctx, tx, q.AuthorID)
 		if err != nil {
-			return fmt.Errorf("author not found")
-		}
-		if author.Tokens < q.Bounty {
-			return fmt.Errorf("insufficient balance: bounty of %d exceeds your %d tokens", q.Bounty, author.Tokens)
-		}
-		author.Tokens -= q.Bounty
-		author.Stats.QuestionsAsked++
-		if err := s.saveUser(ctx, tx, author); err != nil {
 			return err
 		}
-	} else {
-		_, _ = tx.Exec(ctx, `UPDATE users SET stats = jsonb_set(stats, '{questionsAsked}', (COALESCE(stats->>'questionsAsked', '0')::int + 1)::text::jsonb) WHERE id = $1`, q.AuthorID)
-	}
-
-	q.ID = uuid.New().String()
-	q.CreatedAt = time.Now()
-	q.UpdatedAt = time.Now()
-	q.Status = models.StatusOpen
-	q.ViewCount = 0
-	q.AnswerCount = 0
-
-	switch q.Difficulty {
-	case models.DiffEasy:
-		q.MinElo = 0
-	case models.DiffMedium:
-		q.MinElo = 1200
-	case models.DiffHard:
-		q.MinElo = 1600
-	case models.DiffExpert:
-		q.MinElo = 2000
-	}
-
-	query := `
-		INSERT INTO questions (
-			id, author_id, title, description, code, anonymized_code,
-			language, tags, difficulty, min_elo, bounty, status,
-			view_count, answer_count, matched_expert_id, matched_at, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`
-
-	_, err = tx.Exec(ctx, query,
-		q.ID, q.AuthorID, q.Title, q.Description, q.Code, q.AnonymizedCode,
-		q.Language, q.Tags, string(q.Difficulty), q.MinElo, q.Bounty, string(q.Status),
-		q.ViewCount, q.AnswerCount, q.MatchedExpertID, q.MatchedAt, q.CreatedAt, q.UpdatedAt,
-	)
-	if err != nil {
+		if err := openQuestion(author, q); err != nil {
+			return err
+		}
+		if err := saveUser(ctx, tx, author); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO questions (id, author_id, title, description, code, anonymized_code, language, tags,
+				difficulty, min_elo, bounty, status, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+			q.ID, q.AuthorID, q.Title, q.Description, q.Code, q.AnonymizedCode, q.Language, q.Tags,
+			q.Difficulty, q.MinElo, q.Bounty, q.Status, q.CreatedAt, q.UpdatedAt)
 		return err
-	}
-
-	return tx.Commit(ctx)
+	})
 }
 
-func (s *PostgresStore) GetQuestionByID(id string) (*models.Question, error) {
-	ctx := context.Background()
-	_, _ = s.pool.Exec(ctx, "UPDATE questions SET view_count = view_count + 1 WHERE id = $1", id)
+func (s *PostgresStore) GetQuestion(id string) (*models.Question, error) {
+	ctx, cancel := queryContext()
+	defer cancel()
 
-	query := `SELECT id, author_id, title, description, code, anonymized_code, language, tags, difficulty, min_elo, bounty, status, view_count, answer_count, matched_expert_id, matched_at, created_at, updated_at FROM questions WHERE id = $1`
-	q := &models.Question{}
-	var diffStr, statusStr string
-	err := s.pool.QueryRow(ctx, query, id).Scan(
-		&q.ID, &q.AuthorID, &q.Title, &q.Description, &q.Code, &q.AnonymizedCode,
-		&q.Language, &q.Tags, &diffStr, &q.MinElo, &q.Bounty, &statusStr,
-		&q.ViewCount, &q.AnswerCount, &q.MatchedExpertID, &q.MatchedAt, &q.CreatedAt, &q.UpdatedAt,
-	)
+	q, err := queryOne(ctx, s.pool, "question", scanQuestion, "SELECT "+questionColumns+" FROM questions WHERE id = $1", id)
 	if err != nil {
-		return nil, fmt.Errorf("question not found")
+		return nil, err
 	}
-	q.Difficulty = models.DifficultyLevel(diffStr)
-	q.Status = models.QuestionStatus(statusStr)
-
-	if author, err := s.GetUserByID(q.AuthorID); err == nil {
-		q.Author = author
+	answers, err := queryAll(ctx, s.pool, scanAnswer, "SELECT "+answerColumns+" FROM answers WHERE question_id = $1", id)
+	if err != nil {
+		return nil, err
 	}
 
-	q.Answers = s.getAnswersByQuestionID(ctx, q.ID)
+	ids := []string{q.AuthorID, q.MatchedExpertID}
+	for _, a := range answers {
+		ids = append(ids, a.AuthorID)
+	}
+	users, err := usersByID(ctx, s.pool, ids)
+	if err != nil {
+		return nil, err
+	}
+	q.Author = users[q.AuthorID]
+	q.MatchedExpert = users[q.MatchedExpertID]
+	q.Answers = make([]models.Answer, len(answers))
+	for i, a := range answers {
+		a.Author = users[a.AuthorID]
+		q.Answers[i] = *a
+	}
+	sortAnswers(q.Answers)
 	return q, nil
 }
 
-func (s *PostgresStore) getAnswersByQuestionID(ctx context.Context, qID string) []models.Answer {
-	query := `SELECT id, question_id, author_id, code, explanation, upvotes, downvotes, elo_awarded, is_accepted, created_at FROM answers WHERE question_id = $1`
-	rows, err := s.pool.Query(ctx, query, qID)
-	if err != nil {
-		return []models.Answer{}
-	}
-	defer rows.Close()
+func (s *PostgresStore) ListQuestions(f QuestionFilter) (*models.QuestionPage, error) {
+	ctx, cancel := queryContext()
+	defer cancel()
 
-	var answers []models.Answer
-	for rows.Next() {
-		var a models.Answer
-		if err := rows.Scan(&a.ID, &a.QuestionID, &a.AuthorID, &a.Code, &a.Explanation, &a.Upvotes, &a.Downvotes, &a.EloAwarded, &a.IsAccepted, &a.CreatedAt); err == nil {
-			if author, err := s.GetUserByID(a.AuthorID); err == nil {
-				a.Author = author
-			}
-			answers = append(answers, a)
-		}
-	}
-
-	sort.Slice(answers, func(i, j int) bool {
-		if answers[i].IsAccepted != answers[j].IsAccepted {
-			return answers[i].IsAccepted
-		}
-		return answers[i].Upvotes-answers[i].Downvotes > answers[j].Upvotes-answers[j].Downvotes
-	})
-	return answers
-}
-
-func (s *PostgresStore) GetQuestions(language, status string, page, perPage int) (*models.PaginatedResponse, error) {
-	ctx := context.Background()
-
-	var conditions []string
-	var args []interface{}
-	idx := 1
-	if language != "" && !strings.EqualFold(language, "all") {
-		conditions = append(conditions, fmt.Sprintf("LOWER(language) = LOWER($%d)", idx))
-		args = append(args, language)
-		idx++
-	}
-	if status != "" && !strings.EqualFold(status, "all") {
-		conditions = append(conditions, fmt.Sprintf("status = $%d", idx))
-		args = append(args, status)
-		idx++
-	}
-
-	whereClause := ""
-	if len(conditions) > 0 {
-		whereClause = "WHERE " + strings.Join(conditions, " AND ")
-	}
-
+	const where = " FROM questions WHERE ($1 = '' OR language = $1) AND ($2 = '' OR status = $2)"
 	var total int
-	_ = s.pool.QueryRow(ctx, "SELECT COUNT(*) FROM questions "+whereClause, args...).Scan(&total)
-
-	totalPages := int(math.Ceil(float64(total) / float64(perPage)))
-	offset := (page - 1) * perPage
-
-	query := fmt.Sprintf(`
-		SELECT id, author_id, title, description, code, anonymized_code, language, tags, difficulty, min_elo, bounty, status, view_count, answer_count, matched_expert_id, matched_at, created_at, updated_at
-		FROM questions %s ORDER BY created_at DESC LIMIT %d OFFSET %d`, whereClause, perPage, offset)
-
-	rows, err := s.pool.Query(ctx, query, args...)
+	if err := s.pool.QueryRow(ctx, "SELECT COUNT(*)"+where, f.Language, f.Status).Scan(&total); err != nil {
+		return nil, err
+	}
+	questions, err := queryAll(ctx, s.pool, scanQuestion,
+		"SELECT "+questionColumns+where+" ORDER BY created_at DESC LIMIT $3 OFFSET $4",
+		f.Language, f.Status, f.PerPage, (f.Page-1)*f.PerPage)
 	if err != nil {
-		return &models.PaginatedResponse{Data: []*models.Question{}, Total: 0, Page: page, PerPage: perPage, TotalPages: 0}, nil
-	}
-	defer rows.Close()
-
-	var list []*models.Question
-	for rows.Next() {
-		q := &models.Question{}
-		var diffStr, statusStr string
-		if err := rows.Scan(&q.ID, &q.AuthorID, &q.Title, &q.Description, &q.Code, &q.AnonymizedCode, &q.Language, &q.Tags, &diffStr, &q.MinElo, &q.Bounty, &statusStr, &q.ViewCount, &q.AnswerCount, &q.MatchedExpertID, &q.MatchedAt, &q.CreatedAt, &q.UpdatedAt); err == nil {
-			q.Difficulty = models.DifficultyLevel(diffStr)
-			q.Status = models.QuestionStatus(statusStr)
-			if author, err := s.GetUserByID(q.AuthorID); err == nil {
-				q.Author = author
-			}
-			list = append(list, q)
-		}
+		return nil, err
 	}
 
-	return &models.PaginatedResponse{
-		Data:       list,
-		Total:      total,
-		Page:       page,
-		PerPage:    perPage,
-		TotalPages: totalPages,
-	}, nil
+	ids := make([]string, len(questions))
+	for i, q := range questions {
+		ids[i] = q.AuthorID
+	}
+	authors, err := usersByID(ctx, s.pool, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range questions {
+		q.Author = authors[q.AuthorID]
+	}
+	return questionPage(questions, total, f), nil
 }
 
-// --- Answer Operations ---
+func (s *PostgresStore) RecordView(questionID string) error {
+	ctx, cancel := queryContext()
+	defer cancel()
+	_, err := s.pool.Exec(ctx, "UPDATE questions SET view_count = view_count + 1 WHERE id = $1", questionID)
+	return err
+}
+
+func (s *PostgresStore) AssignExpert(questionID, expertID string, at time.Time) error {
+	ctx, cancel := queryContext()
+	defer cancel()
+	tag, err := s.pool.Exec(ctx, "UPDATE questions SET matched_expert_id = $2, matched_at = $3 WHERE id = $1", questionID, expertID, at)
+	if err == nil && tag.RowsAffected() == 0 {
+		return reject(ErrNotFound, "question not found")
+	}
+	return err
+}
+
+func lockQuestion(ctx context.Context, tx pgx.Tx, id string) (*models.Question, error) {
+	return queryOne(ctx, tx, "question", scanQuestion, "SELECT "+questionColumns+" FROM questions WHERE id = $1 FOR UPDATE", id)
+}
+
+// --- Answers ---
 
 func (s *PostgresStore) CreateAnswer(a *models.Answer) error {
-	ctx := context.Background()
-	a.ID = uuid.New().String()
-	a.CreatedAt = time.Now()
-
-	query := `INSERT INTO answers (id, question_id, author_id, code, explanation, upvotes, downvotes, elo_awarded, is_accepted, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
-	_, err := s.pool.Exec(ctx, query, a.ID, a.QuestionID, a.AuthorID, a.Code, a.Explanation, a.Upvotes, a.Downvotes, a.EloAwarded, a.IsAccepted, a.CreatedAt)
-	if err == nil {
-		_, _ = s.pool.Exec(ctx, "UPDATE questions SET answer_count = answer_count + 1, updated_at = NOW() WHERE id = $1", a.QuestionID)
-	}
-	return err
-}
-
-func (s *PostgresStore) AcceptAnswer(answerID, userID string) (*AcceptOutcome, error) {
-	ctx := context.Background()
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	var qID, solverID string
-	err = tx.QueryRow(ctx, "SELECT question_id, author_id FROM answers WHERE id = $1", answerID).Scan(&qID, &solverID)
-	if err != nil {
-		return nil, fmt.Errorf("answer not found")
-	}
-
-	var authorID, lang, diff, status string
-	var bounty int
-	err = tx.QueryRow(ctx, "SELECT author_id, language, difficulty, status, bounty FROM questions WHERE id = $1", qID).Scan(&authorID, &lang, &diff, &status, &bounty)
-	if err != nil {
-		return nil, fmt.Errorf("question not found")
-	}
-
-	if authorID != userID {
-		return nil, fmt.Errorf("only question author can accept answers")
-	}
-	if models.QuestionStatus(status) == models.StatusSolved {
-		return nil, fmt.Errorf("question already solved")
-	}
-
-	_, _ = tx.Exec(ctx, "UPDATE answers SET is_accepted = false WHERE question_id = $1", qID)
-	_, _ = tx.Exec(ctx, "UPDATE answers SET is_accepted = true WHERE id = $1", answerID)
-	_, _ = tx.Exec(ctx, "UPDATE questions SET status = 'solved', updated_at = NOW() WHERE id = $1", qID)
-
-	if solverID == authorID {
-		_ = tx.Commit(ctx)
-		return nil, nil
-	}
-
-	solver, err := s.GetUserByID(solverID)
-	if err != nil {
-		return nil, err
-	}
-
-	diffElo := matchmaker.DifficultyToElo(diff)
-	oldElo, ok := solver.EloRatings[lang]
-	if !ok {
-		oldElo = matchmaker.DefaultElo
-		solver.EloRatings[lang] = oldElo
-	}
-	baseDelta := matchmaker.CalculateEloChange(oldElo, diffElo, 1.0, solver.Stats.QuestionsSolved)
-
-	var priorCount int
-	_ = tx.QueryRow(ctx, `SELECT COUNT(*) FROM answers a JOIN questions q ON a.question_id = q.id WHERE a.author_id = $1 AND q.author_id = $2 AND a.is_accepted = true AND a.id != $3`, solverID, authorID, answerID).Scan(&priorCount)
-	pairFactor := 1.0 / float64(1+priorCount)
-
-	delta := int(math.Round(float64(baseDelta) * pairFactor))
-	newElo := oldElo + delta
-
-	solver.Stats.QuestionsSolved++
-	solver.Stats.BountyEarned += bounty
-	solver.Tokens += bounty
-
-	if err := s.saveUser(ctx, tx, solver); err != nil {
-		return nil, err
-	}
-
-	_, _ = tx.Exec(ctx, "UPDATE answers SET elo_awarded = $1 WHERE id = $2", delta, answerID)
-
-	histQuery := `INSERT INTO elo_history (id, user_id, language, old_elo, new_elo, delta, reason, related_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
-	_, _ = tx.Exec(ctx, histQuery, uuid.New().String(), solverID, lang, oldElo, newElo, delta, "answer_accepted", qID, time.Now())
-
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-
-	return &AcceptOutcome{
-		SolverID:      solverID,
-		Language:      lang,
-		OldElo:        oldElo,
-		NewElo:        newElo,
-		EloDelta:      delta,
-		BountyAwarded: bounty,
-		QuestionID:    qID,
-		AnswerID:      answerID,
-	}, nil
-}
-
-func (s *PostgresStore) VoteAnswer(answerID string, upvote bool) error {
-	ctx := context.Background()
-	col := "upvotes"
-	if !upvote {
-		col = "downvotes"
-	}
-	_, err := s.pool.Exec(ctx, fmt.Sprintf("UPDATE answers SET %s = %s + 1 WHERE id = $1", col, col), answerID)
-	return err
-}
-
-func (s *PostgresStore) GetLeaderboard(language string, limit int) []models.LeaderboardEntry {
-	users := s.GetAllUsers()
-
-	type entry struct {
-		user *models.User
-		elo  int
-	}
-
-	var entries []entry
-	for _, u := range users {
-		if language == "" || language == "global" {
-			entries = append(entries, entry{user: u, elo: u.GlobalElo})
-		} else if elo, ok := u.EloRatings[language]; ok {
-			entries = append(entries, entry{user: u, elo: elo})
+	return s.inTx(func(ctx context.Context, tx pgx.Tx) error {
+		q, err := lockQuestion(ctx, tx, a.QuestionID)
+		if err != nil {
+			return err
 		}
-	}
-
-	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].elo > entries[j].elo
+		if err := checkCanAnswer(q); err != nil {
+			return err
+		}
+		a.ID = uuid.NewString()
+		a.CreatedAt = time.Now()
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO answers (id, question_id, author_id, code, explanation, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6)`,
+			a.ID, a.QuestionID, a.AuthorID, a.Code, a.Explanation, a.CreatedAt); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE questions SET answer_count = answer_count + 1, updated_at = NOW() WHERE id = $1", q.ID)
+		return err
 	})
-
-	if limit > 0 && len(entries) > limit {
-		entries = entries[:limit]
-	}
-
-	result := make([]models.LeaderboardEntry, len(entries))
-	for i, e := range entries {
-		tier, div := models.RankFor(e.elo)
-		result[i] = models.LeaderboardEntry{
-			Rank:     i + 1,
-			User:     e.user,
-			Elo:      e.elo,
-			Language: language,
-			Tier:     tier,
-			Division: div,
-			Label:    models.RankLabel(e.elo),
-		}
-	}
-	return result
 }
 
-func (s *PostgresStore) GetEloHistory(userID string) []models.EloChange {
-	ctx := context.Background()
-	query := `SELECT id, user_id, language, old_elo, new_elo, delta, reason, related_id, created_at FROM elo_history WHERE user_id = $1 ORDER BY created_at DESC`
-	rows, err := s.pool.Query(ctx, query, userID)
+func (s *PostgresStore) AcceptAnswer(answerID, userID string) (questionID string, reward *AcceptOutcome, err error) {
+	err = s.inTx(func(ctx context.Context, tx pgx.Tx) error {
+		answer, err := queryOne(ctx, tx, "answer", scanAnswer, "SELECT "+answerColumns+" FROM answers WHERE id = $1", answerID)
+		if err != nil {
+			return err
+		}
+		// Locking the question makes a second, simultaneous accept wait and then fail.
+		q, err := lockQuestion(ctx, tx, answer.QuestionID)
+		if err != nil {
+			return err
+		}
+		if err := checkCanAccept(q, userID); err != nil {
+			return err
+		}
+		questionID = q.ID
+
+		facts := acceptFacts{NetVotes: answer.Upvotes - answer.Downvotes, Views: q.ViewCount}
+		if err := tx.QueryRow(ctx, `
+			SELECT (SELECT COUNT(DISTINCT author_id) FROM answers WHERE question_id = $1),
+			       (SELECT COUNT(*) FROM answers a JOIN questions q ON q.id = a.question_id
+			        WHERE a.is_accepted AND a.author_id = $2 AND q.author_id = $3)`,
+			q.ID, answer.AuthorID, q.AuthorID).Scan(&facts.Answerers, &facts.PriorPairSolves); err != nil {
+			return err
+		}
+
+		if answer.AuthorID != q.AuthorID {
+			solver, err := lockUser(ctx, tx, answer.AuthorID)
+			if err != nil {
+				return err
+			}
+			reward = rewardSolver(solver, q, answerID, facts)
+			if err := saveUser(ctx, tx, solver); err != nil {
+				return err
+			}
+			h := reward.historyEntry()
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO elo_history (id, user_id, language, old_elo, new_elo, delta, reason, related_id, created_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+				h.ID, h.UserID, h.Language, h.OldElo, h.NewElo, h.Delta, h.Reason, h.RelatedID, h.CreatedAt); err != nil {
+				return err
+			}
+			answer.EloAwarded = reward.EloDelta
+		}
+
+		if _, err := tx.Exec(ctx, "UPDATE answers SET is_accepted = TRUE, elo_awarded = $2 WHERE id = $1", answerID, answer.EloAwarded); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE questions SET status = $2, updated_at = NOW() WHERE id = $1", q.ID, models.StatusSolved)
+		return err
+	})
 	if err != nil {
-		return []models.EloChange{}
+		return "", nil, err
 	}
-	defer rows.Close()
-
-	var list []models.EloChange
-	for rows.Next() {
-		var h models.EloChange
-		if err := rows.Scan(&h.ID, &h.UserID, &h.Language, &h.OldElo, &h.NewElo, &h.Delta, &h.Reason, &h.RelatedID, &h.CreatedAt); err == nil {
-			list = append(list, h)
-		}
-	}
-	return list
+	return questionID, reward, nil
 }
 
-func (s *PostgresStore) UserToJSON(u *models.User) ([]byte, error) {
-	return json.Marshal(u)
+func (s *PostgresStore) VoteAnswer(answerID, userID string, upvote bool) (result *models.VoteResult, err error) {
+	err = s.inTx(func(ctx context.Context, tx pgx.Tx) error {
+		a, err := queryOne(ctx, tx, "answer", scanAnswer, "SELECT "+answerColumns+" FROM answers WHERE id = $1 FOR UPDATE", answerID)
+		if err != nil {
+			return err
+		}
+		var previous int
+		err = tx.QueryRow(ctx, "SELECT value FROM answer_votes WHERE answer_id = $1 AND user_id = $2", answerID, userID).Scan(&previous)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		vote, err := castVote(a, userID, previous, upvote)
+		if err != nil {
+			return err
+		}
+
+		if vote == 0 {
+			_, err = tx.Exec(ctx, "DELETE FROM answer_votes WHERE answer_id = $1 AND user_id = $2", answerID, userID)
+		} else {
+			_, err = tx.Exec(ctx, `
+				INSERT INTO answer_votes (answer_id, user_id, value) VALUES ($1, $2, $3)
+				ON CONFLICT (answer_id, user_id) DO UPDATE SET value = EXCLUDED.value`, answerID, userID, vote)
+		}
+		if err != nil {
+			return err
+		}
+		result = &models.VoteResult{Upvotes: a.Upvotes, Downvotes: a.Downvotes, Vote: vote}
+		_, err = tx.Exec(ctx, "UPDATE answers SET upvotes = $2, downvotes = $3 WHERE id = $1", answerID, a.Upvotes, a.Downvotes)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// --- Rankings and stats ---
+
+func (s *PostgresStore) GetLeaderboard(language string, limit int) ([]models.LeaderboardEntry, error) {
+	ctx, cancel := queryContext()
+	defer cancel()
+
+	sql, args := "SELECT "+userColumns+" FROM users ORDER BY global_elo DESC, username LIMIT $1", []any{limit}
+	if !isGlobal(language) {
+		sql = "SELECT " + userColumns + ` FROM users WHERE elo_ratings ? $2
+			ORDER BY (elo_ratings->>$2)::int DESC, username LIMIT $1`
+		args = append(args, language)
+	}
+	ranked, err := queryAll(ctx, s.pool, scanUser, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return leaderboard(ranked, language), nil
+}
+
+func (s *PostgresStore) GetEloHistory(userID string) ([]models.EloChange, error) {
+	ctx, cancel := queryContext()
+	defer cancel()
+	return queryAll(ctx, s.pool, scanEloChange, `
+		SELECT id, user_id, language, old_elo, new_elo, delta, COALESCE(reason, ''), COALESCE(related_id, ''), created_at
+		FROM elo_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`, userID, maxEloHistory)
+}
+
+func (s *PostgresStore) GetStats() (*models.PlatformStats, error) {
+	ctx, cancel := queryContext()
+	defer cancel()
+
+	stats := &models.PlatformStats{Languages: make(map[string]int)}
+	if err := s.pool.QueryRow(ctx, `
+		SELECT (SELECT COUNT(*) FROM users),
+		       (SELECT COALESCE(SUM((stats->>'questionsSolved')::int), 0) FROM users)`,
+	).Scan(&stats.TotalUsers, &stats.TotalSolved); err != nil {
+		return nil, err
+	}
+
+	rows, err := s.pool.Query(ctx, "SELECT language, COUNT(*) FROM questions GROUP BY language")
+	if err != nil {
+		return nil, err
+	}
+	var language string
+	var count int
+	_, err = pgx.ForEachRow(rows, []any{&language, &count}, func() error {
+		stats.Languages[language] = count
+		stats.TotalQuestions += count
+		return nil
+	})
+	return stats, err
 }
