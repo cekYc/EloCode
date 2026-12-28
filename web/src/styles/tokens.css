@@ -1,0 +1,49 @@
+/* Every color, size and font the app uses. light-dark() picks the value for the
+   active theme: the system setting, unless the visitor chose one. */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f5f6f8, #101317);
+  --surface: light-dark(#ffffff, #181c22);
+  --surface-raised: light-dark(#eef0f4, #222831);
+  --border: light-dark(#dde1e8, #2b323c);
+  --border-strong: light-dark(#8a93a2, #667180);
+
+  --text: light-dark(#171a21, #e8ebf0);
+  --text-muted: light-dark(#525a68, #a7b0be);
+
+  --accent: light-dark(#5b3fd6, #7359ea);
+  --accent-hover: light-dark(#4a31b8, #6248dc);
+  --accent-text: light-dark(#5136c4, #b3a4ff);
+  --accent-soft: light-dark(#efecfd, #29234a);
+
+  --success: light-dark(#136c41, #5bcb95);
+  --success-soft: light-dark(#e3f4ea, #17342a);
+  --warning: light-dark(#865300, #e8b85c);
+  --warning-soft: light-dark(#fcf0d9, #392d17);
+  --danger: light-dark(#b0212f, #ff969b);
+  --danger-soft: light-dark(#fdeaec, #42202a);
+
+  --rank-beginner: var(--text-muted);
+  --rank-curious: var(--success);
+  --rank-participant: light-dark(#0b6b7a, #5ec8d8);
+  --rank-developer: light-dark(#2459c4, #8fb4ff);
+  --rank-senior: var(--warning);
+  --rank-legend: light-dark(#a81e74, #ff93cf);
+
+  --code-keyword: light-dark(#8a2bb8, #d3a0f5);
+  --code-string: light-dark(#14693f, #93d6a8);
+  --code-number: light-dark(#a04400, #f0b080);
+  --code-title: light-dark(#1f56c0, #92b9ff);
+  --code-comment: light-dark(#5f6876, #929cab);
+
+  --font: 'IBM Plex Sans Variable', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
+
+  --radius: 8px;
+  --radius-large: 12px;
+  --shadow: 0 8px 28px light-dark(rgb(20 25 40 / 14%), rgb(0 0 0 / 50%));
+}
+
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }

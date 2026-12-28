@@ -1,110 +1,99 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { api, type Question } from '../lib/api';
-import { Eye, MessageSquare, Zap, Clock, Filter, ChevronDown } from 'lucide-react';
-import './Arena.css';
+import { Link, useSearchParams } from 'react-router-dom';
+import { MessageSquare } from 'lucide-react';
+import { Bounty, DifficultyBadge, LanguageBadge, StatusBadge } from '../components/Badges';
+import { Empty, ErrorNotice, Loading, PageHeader } from '../components/States';
+import { useLiveEvent } from '../hooks/useLive';
+import { useQuery } from '../hooks/useQuery';
+import { api } from '../lib/api';
+import { plural, timeAgo } from '../lib/format';
+import { LANGUAGES, languageName } from '../lib/languages';
+import type { Question } from '../lib/types';
 
-const LANGUAGES = ['all', 'rust', 'go', 'c++', 'python', 'typescript', 'javascript', 'java', 'c'];
-const DIFFICULTIES: Record<string, { label: string; color: string }> = {
-  easy: { label: 'Easy', color: 'var(--accent-success)' },
-  medium: { label: 'Medium', color: 'var(--accent-warning)' },
-  hard: { label: 'Hard', color: 'var(--accent-danger)' },
-  expert: { label: 'Expert', color: 'var(--accent-primary)' },
-};
+const STATUSES = [
+  { value: 'open', label: 'Open' },
+  { value: 'solved', label: 'Solved' },
+  { value: 'all', label: 'All' },
+];
 
 export default function Arena() {
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [lang, setLang] = useState('all');
-  const [loading, setLoading] = useState(true);
+  // Filters live in the URL, so they survive going back and can be shared.
+  const [params, setParams] = useSearchParams();
+  const language = params.get('language') ?? '';
+  const status = params.get('status') ?? 'open';
+  const page = Math.max(1, Number(params.get('page')) || 1);
 
-  useEffect(() => {
-    setLoading(true);
-    api.getQuestions({ language: lang === 'all' ? '' : lang })
-      .then(res => setQuestions(res.data || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [lang]);
+  const { data, error, loading, reload } = useQuery(
+    () => api.getQuestions({ language, status: status === 'all' ? '' : status, page }),
+    [language, status, page],
+  );
+  useLiveEvent('new_question', () => { if (page === 1) void reload(); });
 
-  const timeAgo = (date: string) => {
-    const s = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
-    if (s < 60) return `${s}s ago`;
-    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-    return `${Math.floor(s / 86400)}d ago`;
+  const setFilter = (name: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    if (name !== 'page') next.delete('page');
+    setParams(next);
   };
 
   return (
-    <div className="arena-page">
-      <div className="container">
-        <div className="arena-header">
-          <div>
-            <h1 className="arena-title">⚔️ The Arena</h1>
-            <p className="arena-subtitle">Active challenges waiting for expert solutions</p>
-          </div>
-          <Link to="/arena/new" className="btn btn-primary">
-            <Zap size={18} /> Push Challenge
-          </Link>
-        </div>
+    <div className="container">
+      <PageHeader title="Arena" intro="Questions from developers who are stuck. Solve one to earn its bounty and raise your rating.">
+        <Link to="/arena/new" className="button primary">Ask a question</Link>
+      </PageHeader>
 
-        {/* Language Filter */}
-        <div className="arena-filters">
-          {LANGUAGES.map(l => (
-            <button key={l} className={`filter-chip ${lang === l ? 'active' : ''}`} onClick={() => setLang(l)}>
-              {l === 'all' ? 'All Languages' : l.toUpperCase()}
-            </button>
+      <div className="filters">
+        <div className="segmented" role="group" aria-label="Status">
+          {STATUSES.map((s) => (
+            <button key={s.value} aria-pressed={status === s.value} onClick={() => setFilter('status', s.value)}>{s.label}</button>
           ))}
         </div>
+        <select className="input" aria-label="Language" value={language} onChange={(e) => setFilter('language', e.target.value)}>
+          <option value="">All languages</option>
+          {LANGUAGES.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+        </select>
+        {data && <span className="muted push tabular">{plural(data.total, 'question')}</span>}
+      </div>
 
-        {/* Questions List */}
-        <div className="questions-list">
-          {loading ? (
-            <div className="arena-loading">
-              {[1, 2, 3].map(i => <div key={i} className="skeleton-card" />)}
-            </div>
-          ) : questions.length === 0 ? (
-            <div className="arena-empty glass-card">
-              <p>No challenges found. Be the first to push one!</p>
-            </div>
-          ) : (
-            questions.map((q, i) => (
-              <Link to={`/arena/${q.id}`} key={q.id} className="question-card glass-card animate-fade-in" style={{ animationDelay: `${i * 0.05}s` }}>
-                <div className="q-left">
-                  <div className="q-status-dot" data-status={q.status} />
-                  <div className="q-content">
-                    <h3 className="q-title">{q.title}</h3>
-                    <div className="q-meta">
-                      <span className="q-author">
-                        {q.author && <img src={q.author.avatarUrl} className="q-author-avatar" alt="" />}
-                        {q.author?.username || 'anon'}
-                      </span>
-                      <span className="q-time"><Clock size={13} /> {timeAgo(q.createdAt)}</span>
-                      <span className="q-views"><Eye size={13} /> {q.viewCount}</span>
-                      <span className="q-answers"><MessageSquare size={13} /> {q.answerCount}</span>
-                    </div>
-                    <div className="q-tags">
-                      <span className="badge badge-cyan">{q.language}</span>
-                      {q.tags?.slice(0, 3).map(t => <span key={t} className="badge">{t}</span>)}
-                    </div>
-                  </div>
-                </div>
-                <div className="q-right">
-                  <div className="q-difficulty" style={{ color: DIFFICULTIES[q.difficulty]?.color }}>
-                    {DIFFICULTIES[q.difficulty]?.label || q.difficulty}
-                  </div>
-                  {q.bounty > 0 && (
-                    <div className="q-bounty">
-                      <Zap size={14} /> {q.bounty}
-                    </div>
-                  )}
-                  <div className="q-min-elo">
-                    {q.minElo > 0 ? `${q.minElo}+ Elo` : 'Open'}
-                  </div>
-                </div>
-              </Link>
-            ))
-          )}
+      <ErrorNotice message={error} retry={() => void reload()} />
+      {!data && loading && <Loading />}
+      {data && !error && (
+        <div className={`panel ${loading ? 'stale' : ''}`}>
+          {data.data.length === 0
+            ? <Empty title="No questions here"><p>Try another filter, or ask the first one yourself.</p></Empty>
+            : data.data.map((q) => <QuestionRow key={q.id} question={q} />)}
+        </div>
+      )}
+
+      {data && data.totalPages > 1 && (
+        <nav className="pager" aria-label="Pages">
+          <button className="button" disabled={page <= 1} onClick={() => setFilter('page', String(page - 1))}>Previous</button>
+          <span className="tabular">Page {page} of {data.totalPages}</span>
+          <button className="button" disabled={page >= data.totalPages} onClick={() => setFilter('page', String(page + 1))}>Next</button>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function QuestionRow({ question: q }: { question: Question }) {
+  return (
+    <article className="question-row">
+      <div>
+        <h2><Link to={`/arena/${q.id}`}>{q.title}</Link></h2>
+        <div className="question-meta">
+          {q.status !== 'open' && <StatusBadge status={q.status} />}
+          <LanguageBadge language={q.language} />
+          <DifficultyBadge level={q.difficulty} />
+          <span>{q.author?.username ?? 'Deleted account'}, {timeAgo(q.createdAt)}</span>
         </div>
       </div>
-    </div>
+      <div className="question-side">
+        {q.bounty > 0 && <Bounty amount={q.bounty} />}
+        <span className="muted row small tabular" style={{ gap: 5 }} title={plural(q.answerCount, 'answer')}>
+          <MessageSquare size={15} aria-hidden /> {q.answerCount}<span className="visually-hidden"> answers</span>
+        </span>
+      </div>
+    </article>
   );
 }

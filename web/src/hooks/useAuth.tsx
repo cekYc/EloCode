@@ -1,58 +1,52 @@
-import { useState, useEffect, createContext, useContext, type ReactNode } from 'react';
-import { api, ApiError, type User } from '../lib/api';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api, ApiError, token } from '../lib/api';
+import type { User } from '../lib/types';
 
-interface AuthCtx {
+interface Auth {
   user: User | null;
-  token: string | null;
-  login: (email: string, password: string) => Promise<void>;
-  register: (username: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  /** True until we know whether the visitor is signed in. */
   loading: boolean;
+  signIn: (session: { token: string; user: User }) => void;
+  signOut: () => void;
+  /** Fetch the user again after their balance or rating changed. */
+  refresh: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthCtx>({} as AuthCtx);
+const AuthContext = createContext<Auth | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(localStorage.getItem('elocode_token'));
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(token.get() !== null);
+
+  const signOut = useCallback(() => {
+    token.clear();
+    setUser(null);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await api.getMe());
+    } catch (error) {
+      // Stay signed in while the server is unreachable; only a refusal counts.
+      if (error instanceof ApiError && error.status === 401) signOut();
+    }
+  }, [signOut]);
 
   useEffect(() => {
-    if (!token) { setLoading(false); return; }
-    api.getMe()
-      .then(setUser)
-      .catch((err) => {
-        // Only sign out on a genuine auth failure — keep the session through
-        // transient network errors or requests aborted by a reload.
-        if (err instanceof ApiError && err.status === 401) {
-          localStorage.removeItem('elocode_token');
-          setToken(null);
-        }
-      })
-      .finally(() => setLoading(false));
-  }, [token]);
+    if (token.get()) void refresh().finally(() => setLoading(false));
+  }, [refresh]);
 
-  const login = async (email: string, password: string) => {
-    const res = await api.login({ email, password });
-    localStorage.setItem('elocode_token', res.token);
-    setToken(res.token);
-    setUser(res.user);
-  };
+  const signIn = useCallback((session: { token: string; user: User }) => {
+    token.set(session.token);
+    setUser(session.user);
+  }, []);
 
-  const register = async (username: string, email: string, password: string) => {
-    const res = await api.register({ username, email, password });
-    localStorage.setItem('elocode_token', res.token);
-    setToken(res.token);
-    setUser(res.user);
-  };
-
-  const logout = () => {
-    localStorage.removeItem('elocode_token');
-    setToken(null);
-    setUser(null);
-  };
-
-  return <AuthContext.Provider value={{ user, token, login, register, logout, loading }}>{children}</AuthContext.Provider>;
+  const value = useMemo(() => ({ user, loading, signIn, signOut, refresh }), [user, loading, signIn, signOut, refresh]);
+  return <AuthContext value={value}>{children}</AuthContext>;
 }
 
-export const useAuth = () => useContext(AuthContext);
+export function useAuth(): Auth {
+  const auth = useContext(AuthContext);
+  if (!auth) throw new Error('useAuth needs an AuthProvider');
+  return auth;
+}

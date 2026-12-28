@@ -1,85 +1,65 @@
-import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { api, type User } from '../lib/api';
-import { rankFor, rankClass } from '../lib/rank';
-import { Trophy, Flame, Target, Clock, Zap, TrendingUp } from 'lucide-react';
-import './Profile.css';
+import { Avatar, Rank } from '../components/Badges';
+import { ErrorNotice, Loading } from '../components/States';
+import { useQuery } from '../hooks/useQuery';
+import { api } from '../lib/api';
+import { duration, number } from '../lib/format';
+import { languageName } from '../lib/languages';
+import { rankLabel, tierClass } from '../lib/rank';
 
-export default function Profile() {
-  const { id } = useParams<{ id: string }>();
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+const METER_MAX = 3000;
 
-  useEffect(() => {
-    if (!id) return;
-    api.getUser(id).then(setUser).catch(() => {}).finally(() => setLoading(false));
-  }, [id]);
+export default function Profile({ id }: { id: string }) {
+  const { data: user, error, loading, reload } = useQuery(() => api.getUser(id), [id]);
+  if (!user) {
+    return <div className="container">{loading ? <Loading /> : <ErrorNotice message={error} retry={() => void reload()} />}</div>;
+  }
 
-  if (loading) return <div className="container" style={{ padding: '80px 0', textAlign: 'center' }}>Loading...</div>;
-  if (!user) return <div className="container" style={{ padding: '80px 0', textAlign: 'center' }}>User not found</div>;
-
-  const topLang = Object.entries(user.eloRatings).sort(([,a], [,b]) => b - a);
+  const { stats } = user;
+  const ratings = Object.entries(user.eloRatings).sort(([, a], [, b]) => b - a);
+  const figures: [string, string][] = [
+    ['Rating', number(user.globalElo)],
+    ['Solved', number(stats.questionsSolved)],
+    ['Asked', number(stats.questionsAsked)],
+    ['Bounties earned', number(stats.bountyEarned)],
+  ];
+  // Not every account has these yet, and "0%" would read as a bad score.
+  if (stats.acceptRate > 0) figures.push(['Accepted', `${stats.acceptRate}%`]);
+  if (stats.avgResponseTime > 0) figures.push(['Usual response', duration(stats.avgResponseTime)]);
 
   return (
-    <div className="profile-page">
-      <div className="container">
-        {/* Profile Header */}
-        <div className="profile-header glass-card animate-fade-in">
-          <div className="profile-hero">
-            <img src={user.avatarUrl} alt={user.username} className="profile-avatar" />
-            <div className="profile-info">
-              <h1 className="profile-username">{user.username}</h1>
-              <p className="profile-bio">{user.bio}</p>
-              <div className="profile-rank-badge">
-                <span className={`rank-tier ${rankClass(user.rank)}`}>{user.rankLabel}</span>
-                <span className="rank-elo">{user.globalElo} Elo</span>
-              </div>
-            </div>
-          </div>
+    <div className="container stack">
+      <header className="profile-header">
+        <Avatar name={user.username} size={72} />
+        <div>
+          <h1>{user.username}</h1>
+          <Rank label={user.rankLabel} />
+          {user.bio && <p className="muted">{user.bio}</p>}
         </div>
+      </header>
 
-        {/* Stats Grid */}
-        <div className="profile-stats animate-fade-in stagger-1">
-          <StatCard icon={<Trophy size={22} />} value={user.stats.questionsSolved} label="Solved" color="var(--accent-primary)" />
-          <StatCard icon={<Target size={22} />} value={`${user.stats.acceptRate}%`} label="Accept Rate" color="var(--accent-success)" />
-          <StatCard icon={<Flame size={22} />} value={user.stats.streak} label="Day Streak" color="var(--accent-danger)" />
-          <StatCard icon={<Clock size={22} />} value={`${Math.round(user.stats.avgResponseTime / 60)}m`} label="Avg Response" color="var(--accent-secondary)" />
-          <StatCard icon={<Zap size={22} />} value={user.stats.bountyEarned.toLocaleString()} label="Bounty Earned" color="var(--accent-bounty)" />
-          <StatCard icon={<TrendingUp size={22} />} value={user.stats.questionsAsked} label="Asked" color="var(--text-secondary)" />
-        </div>
+      <section className="panel padded" aria-label="Summary">
+        <dl className="figures">
+          {figures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+      </section>
 
-        {/* Language Elos */}
-        <div className="profile-languages glass-card animate-fade-in stagger-2">
-          <h2 className="section-subtitle">Language Ratings</h2>
-          <div className="lang-bars">
-            {topLang.map(([lang, elo]) => {
-              const info = rankFor(elo);
-              const pct = Math.min((elo / 3000) * 100, 100);
-              return (
-                <div key={lang} className="lang-bar-row">
-                  <span className="lang-label">{lang.toUpperCase()}</span>
-                  <div className="lang-bar-track">
-                    <div className="lang-bar-fill" style={{ width: `${pct}%`, background: info.colorVar }} />
-                  </div>
-                  <span className={`lang-elo ${rankClass(info.tier)}`}>{elo}</span>
-                  <span className={`lang-tier ${rankClass(info.tier)}`}>{info.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      <section className="panel padded">
+        <h2>Languages</h2>
+        {ratings.length === 0 && <p className="muted" style={{ marginTop: 8 }}>No ratings yet. The first accepted answer in a language starts one.</p>}
+        <ul className="ratings">
+          {ratings.map(([language, elo]) => {
+            const label = rankLabel(elo);
+            return (
+              <li key={language}>
+                <span>{languageName(language)}</span>
+                <div className={`meter ${tierClass(label)}`} aria-hidden><div style={{ width: `${Math.min(100, (elo / METER_MAX) * 100)}%` }} /></div>
+                <strong className="tabular">{number(elo)}</strong>
+                <Rank label={label} />
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }
-
-function StatCard({ icon, value, label, color }: { icon: React.ReactNode; value: string | number; label: string; color: string }) {
-  return (
-    <div className="stat-card glass-card">
-      <div className="stat-icon" style={{ color }}>{icon}</div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-label">{label}</div>
-    </div>
-  );
-}
-
