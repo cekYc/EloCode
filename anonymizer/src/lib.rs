@@ -1,7 +1,9 @@
 pub mod comments;
 pub mod language;
 pub mod names;
+pub mod restore;
 pub mod rules;
+pub mod words;
 
 pub use language::TooComplex;
 
@@ -10,6 +12,7 @@ use names::{Choices, NameMapping, Summary};
 use rules::secrets::{detect_secrets, redact_secrets};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use words::WordMasker;
 
 /// Complete anonymization result.
 #[derive(Debug, Serialize)]
@@ -45,6 +48,11 @@ pub struct AnonymizeConfig {
     pub keep_names: Vec<String>,
     /// Names, or other text in strings and comments, to hide in any case.
     pub hide_names: Vec<String>,
+    /// Words to replace inside names, texts and paths as well, such as a company:
+    /// `acme` turns `refundAcmeOrder` into `refundOrg1Order`.
+    pub hide_words: Vec<String>,
+    /// Replacements from earlier files of the same project, which are used again.
+    pub known_names: Vec<NameMapping>,
     /// Texts shown next to the code, such as a title and a description.
     pub texts: Vec<String>,
 }
@@ -58,13 +66,15 @@ impl Default for AnonymizeConfig {
             include_mappings: false,
             keep_names: Vec::new(),
             hide_names: Vec::new(),
+            hide_words: Vec::new(),
+            known_names: Vec::new(),
             texts: Vec::new(),
         }
     }
 }
 
-/// Strip comments, redact secrets, then mask names. Secrets go first so that
-/// renaming cannot hide the names the secret rules rely on.
+/// Strip comments, redact secrets, mask names, then hide words in what is left.
+/// Secrets go first so that renaming cannot hide the names the secret rules rely on.
 pub fn anonymize(source: &str, language: &str, config: &AnonymizeConfig) -> Result<AnonymizeResult, TooComplex> {
     let lang = Language::from_name(language);
     let mut code = source.to_string();
@@ -92,16 +102,41 @@ pub fn anonymize(source: &str, language: &str, config: &AnonymizeConfig) -> Resu
     let mut summary = None;
     match lang {
         Some(lang) if config.anonymize_names => {
-            let masked = names::mask_names(&code, lang, &choices, &texts)?;
+            let masked = names::mask_names(&code, lang, &choices, &config.known_names, &texts)?;
             (code, texts, mappings, visible_names) = (masked.code, masked.texts, masked.mappings, masked.visible);
             summary = Some(masked.summary);
         }
         Some(lang) => summary = Some(names::summarize(&code, lang)?),
         None if config.anonymize_names => {
-            code = names::mask_plain_text(&code, &choices);
-            texts = texts.iter().map(|text| names::mask_plain_text(text, &choices)).collect();
+            // Texts follow the code, so that both use the same replacements.
+            let mut known = config.known_names.clone();
+            for text in std::iter::once(&mut code).chain(&mut texts) {
+                let (masked, used) = names::mask_plain_text(text, &choices, &known);
+                *text = masked;
+                for name in used {
+                    if !mappings.contains(&name) {
+                        known.push(name.clone());
+                        mappings.push(name);
+                    }
+                }
+            }
         }
         None => {}
+    }
+
+    if !config.hide_words.is_empty() {
+        let mut masker = WordMasker::new(&config.hide_words, &config.known_names, source);
+        for text in std::iter::once(&mut code).chain(&mut texts) {
+            *text = masker.mask(text);
+        }
+        visible_names.retain(|name| masker.mask(name) == *name);
+        let (replaced, leftover) = masker.finish();
+        mappings.extend(replaced);
+        for name in leftover {
+            if !visible_names.contains(&name) {
+                visible_names.push(name);
+            }
+        }
     }
 
     Ok(AnonymizeResult {

@@ -70,13 +70,14 @@ pub fn mask_names(
     source: &str,
     lang: Language,
     choices: &Choices,
+    known: &[NameMapping],
     texts: &[String],
 ) -> Result<Masked, TooComplex> {
     let tree = lang.parse(source)?;
     let mut scan = Scan::new(source, lang, choices);
     scan.walk(&tree);
 
-    let mut namer = Namer::new(source);
+    let mut namer = Namer::new(source, known);
     let mut visible = Vec::new();
     let mut edits = scan.edits(&mut namer, &mut visible);
 
@@ -105,9 +106,10 @@ pub fn summarize(source: &str, lang: Language) -> Result<Summary, TooComplex> {
 }
 
 /// Hide what the user asked for in text that is not code.
-pub fn mask_plain_text(text: &str, choices: &Choices) -> String {
-    let mut namer = Namer::new(text);
-    TextMasker::new(&mut namer, choices, &mut Vec::new()).mask(text, Place::Prose)
+pub fn mask_plain_text(text: &str, choices: &Choices, known: &[NameMapping]) -> (String, Vec<NameMapping>) {
+    let mut namer = Namer::new(text, known);
+    let masked = TextMasker::new(&mut namer, choices, &mut Vec::new()).mask(text, Place::Prose);
+    (masked, namer.mappings())
 }
 
 fn apply(source: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
@@ -388,11 +390,12 @@ impl<'t, 's> Scan<'t, 's> {
             }
         }
 
-        // A name that is masked in one place must not be readable in another.
+        // A name that is masked in one place, or in an earlier file, must not be
+        // readable in another.
         let masked: HashSet<&str> =
             edits.iter().map(|(_, Edit::Name(name, _) | Edit::Value(name, _))| *name).collect();
         for (range, name, category) in unsure {
-            if masked.contains(name) {
+            if masked.contains(name) || namer.get(name).is_some() {
                 edits.push((range, Edit::Name(name, category)));
             } else {
                 visible.push(name.to_string());

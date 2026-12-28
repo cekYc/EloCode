@@ -37,3 +37,15 @@ Name Error Log Logf Skip Helper Cleanup Setenv TempDir Parallel T B M Client Tra
 ListenAndServe Shutdown Mutex RWMutex WaitGroup Once Pool Cond Map Duration Time Month Weekday Reader Writer Closer
 JSON Param Params Bind ShouldBindJSON SendStatus SendString Locals
 StatusOK StatusCreated StatusBadRequest StatusUnauthorized StatusForbidden StatusNotFound StatusInternalServerError
+Accept Alignof AppendBinary AppendText At BlockSize Bounds CheckNamedValue CloseNotify ColorIndexAt ColorModel
+ColumnConverter ColumnTypeDatabaseTypeName ColumnTypeLength ColumnTypeNullable ColumnTypePrecisionScale
+ColumnTypeScanType Columns Connect Convert ConvertValue CryptBlocks Decapsulate Decrypt Double Draw Driver Enabled
+Encapsulate Encapsulator Encrypt End Flag Glob GobDecode GobEncode HasNextResultSet HashFunc Hijack Import ImportFrom
+Info Int63 IsDir IsOnCurve IsValid LastInsertId Level LocalAddr LogValue Lstat MarshalXML MarshalXMLAttr ModTime Mode
+Network NextResultSet NextRow NonceSize NumInput Offsetsof OpenConnector Overhead Ping Pos Precision Public
+PublicSuffix Quantize RGBA RGBA64At ReadDir ReadFile ReadLink ReadRequestBody ReadRequestHeader ReadResponseBody
+ReadResponseHeader ReadRune Readdir RemoteAddr ResetSession RoundTrip RowsAffected ScalarBaseMult ScalarMult ScanColumn
+Seal Seed SetCookies SetDeadline SetRGBA64 SetReadDeadline SetWriteDeadline Sign SignMessage Signal Size Sizeof
+SkipSpace Stat Sum Sum32 Sum64 Sys Temporary Token Type Uint64 Underlying UnmarshalXML UnmarshalXMLAttr UnreadByte
+UnreadRune Visit Width WithAttrs WithGroup WriteHeader WriteRequest WriteResponse XORKeyStream
+ExitCode ProcessState RegisteredClaims

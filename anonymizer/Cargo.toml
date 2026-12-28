@@ -2,28 +2,31 @@
 name = "elocode-anonymizer"
 version = "0.1.0"
 edition = "2024"
-description = "AST-powered code anonymization engine for EloCode"
+description = "Masks secrets and names in code before an AI or another person sees it"
+license = "MIT"
+default-run = "elocode-anonymizer"
+
+# The local command line tool: cargo install --path anonymizer --bin elocode-mask
+[[bin]]
+name = "elocode-mask"
+path = "src/bin/elocode-mask.rs"
+required-features = ["cli"]
+
+# The HTTP service behind the web app
+[[bin]]
+name = "elocode-anonymizer"
+path = "src/main.rs"
+required-features = ["server"]
+
+[features]
+default = ["cli", "server"]
+cli = ["dep:clap", "dep:arboard"]
+server = ["dep:actix-web", "dep:actix-cors", "dep:env_logger", "dep:log"]
 
 [dependencies]
-# Web framework — disable compress-zstd/brotli to avoid zstd-sys C build issues on MSVC
-actix-web = { version = "4", default-features = false, features = ["macros", "compress-gzip"] }
-actix-cors = "0.7"
-actix-rt = "2"
-
-
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["full"] }
-
-# Regex for pattern-based secret detection
 regex = "1"
-
-# Logging
-env_logger = "0.11"
-log = "0.4"
-
-# Unique IDs
-uuid = { version = "1", features = ["v4"] }
 
 # Parsers
 tree-sitter = "0.24"
@@ -35,3 +38,13 @@ tree-sitter-typescript = "0.23"
 tree-sitter-c = "0.23"
 tree-sitter-cpp = "0.23"
 tree-sitter-java = "0.23"
+
+# Command line tool
+clap = { version = "4", features = ["derive"], optional = true }
+arboard = { version = "3", default-features = false, optional = true }
+
+# Service. Without compress-zstd and brotli, whose C code does not build with MSVC here.
+actix-web = { version = "4", default-features = false, features = ["macros", "compress-gzip"], optional = true }
+actix-cors = { version = "0.7", optional = true }
+env_logger = { version = "0.11", optional = true }
+log = { version = "0.4", optional = true }

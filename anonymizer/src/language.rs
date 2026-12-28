@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 use tree_sitter::{Parser, Tree};
 
@@ -44,6 +45,21 @@ impl Language {
             "typescript" | "ts" => Some(Self::TypeScript),
             "c" => Some(Self::C),
             "c++" | "cpp" | "cxx" => Some(Self::Cpp),
+            "java" => Some(Self::Java),
+            _ => None,
+        }
+    }
+
+    pub fn from_path(path: &Path) -> Option<Self> {
+        match path.extension()?.to_str()?.to_lowercase().as_str() {
+            "rs" => Some(Self::Rust),
+            "go" => Some(Self::Go),
+            "py" | "pyi" => Some(Self::Python),
+            "js" | "jsx" | "mjs" | "cjs" => Some(Self::JavaScript),
+            "ts" | "tsx" | "mts" | "cts" => Some(Self::TypeScript),
+            "c" => Some(Self::C),
+            // Headers may hold either; the C++ grammar reads both.
+            "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" => Some(Self::Cpp),
             "java" => Some(Self::Java),
             _ => None,
         }

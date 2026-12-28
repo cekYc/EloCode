@@ -9,8 +9,8 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 
 # Create dummy src to build dependencies only
-RUN mkdir src && echo 'fn main() {}' > src/main.rs && echo '' > src/lib.rs
-RUN cargo build --release 2>/dev/null || true
+RUN mkdir -p src/bin && echo 'fn main() {}' > src/main.rs && cp src/main.rs src/bin/elocode-mask.rs && echo '' > src/lib.rs
+RUN cargo build --release --no-default-features --features server --bin elocode-anonymizer 2>/dev/null || true
 
 # Copy actual source code
 COPY src/ src/
@@ -18,8 +18,8 @@ COPY src/ src/
 # Touch to invalidate the dummy build cache for our source files
 RUN touch src/main.rs src/lib.rs
 
-# Build the actual binary
-RUN cargo build --release
+# Build the service only; the command line tool runs on people's own computers
+RUN cargo build --release --no-default-features --features server --bin elocode-anonymizer
 
 # ---- Runtime Stage ----
 FROM alpine:3.23

@@ -1,0 +1,26 @@
+[
+  {
+    "names": [{ "original": "refundOrder", "anonymized": "func_1" }, { "original": "Order", "anonymized": "Type_1" }],
+    "text": "Call func_1(o Type_1) once, not func_12.",
+    "restored": "Call refundOrder(o Order) once, not func_12.",
+    "unknown": ["func_12"]
+  },
+  {
+    "names": [{ "original": "refundOrder", "anonymized": "func_1" }],
+    "text": "func_2 and func_2 and _field_3 and myfunc_1",
+    "restored": "func_2 and func_2 and _field_3 and myfunc_1",
+    "unknown": ["func_2", "_field_3"]
+  },
+  {
+    "names": [{ "original": "Acme", "anonymized": "Org1" }],
+    "text": "validateOrg1Refund(org1_id, ORG1_LIMIT) at api.org1.com, Org12, Borg1",
+    "restored": "validateAcmeRefund(acme_id, ACME_LIMIT) at api.acme.com, Org12, Borg1",
+    "unknown": []
+  },
+  {
+    "names": [{ "original": "müşteriNo", "anonymized": "var_1" }, { "original": "çağrı", "anonymized": "func_1" }],
+    "text": "func_1(var_1) → tamam",
+    "restored": "çağrı(müşteriNo) → tamam",
+    "unknown": []
+  }
+]

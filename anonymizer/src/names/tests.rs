@@ -1,7 +1,7 @@
 use super::*;
 
 fn mask_with(lang: Language, code: &str, choices: &Choices) -> Masked {
-    mask_names(code, lang, choices, &[]).unwrap()
+    mask_names(code, lang, choices, &[], &[]).unwrap()
 }
 
 fn mask(lang: Language, code: &str) -> String {
@@ -202,7 +202,7 @@ fn text_follows_the_code() {
 #[test]
 fn title_and_description_use_the_same_names() {
     let texts = ["chargeOrder fails".to_string(), "The order in `chargeOrder` is late, see `order`".to_string()];
-    let masked = mask_names("func chargeOrder(order int) {}", Language::Go, &Choices::default(), &texts).unwrap();
+    let masked = mask_names("func chargeOrder(order int) {}", Language::Go, &Choices::default(), &[], &texts).unwrap();
     assert_eq!(masked.texts, ["func_1 fails", "The order in `func_1` is late, see `arg_1`"]);
 }
 
@@ -267,7 +267,7 @@ fn hostile_nesting_ends_quickly() {
     for lang in Language::ALL {
         for shape in ["(", "{", "[", ".a", "::a", "a(", "if(a)", "class A{", "\""] {
             // Either masked or refused; never a crash or an endless wait.
-            let _ = mask_names(&format!("a{}", shape.repeat(700)), lang, &Choices::default(), &[]);
+            let _ = mask_names(&format!("a{}", shape.repeat(700)), lang, &Choices::default(), &[], &[]);
         }
     }
 }
