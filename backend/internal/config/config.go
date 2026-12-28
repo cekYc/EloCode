@@ -15,6 +15,7 @@ type Config struct {
 	AnonymizerURL  string
 	JWTSecret      []byte
 	AllowedOrigins string // comma-separated list of web origins
+	TrustedProxies string // comma-separated addresses of reverse proxies
 	SandboxEnabled bool
 }
 
@@ -27,6 +28,7 @@ func Load() Config {
 		AnonymizerURL:  env("ANONYMIZER_URL", "http://localhost:8090"),
 		JWTSecret:      jwtSecret(),
 		AllowedOrigins: env("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"),
+		TrustedProxies: os.Getenv("TRUSTED_PROXIES"),
 		SandboxEnabled: sandbox,
 	}
 }

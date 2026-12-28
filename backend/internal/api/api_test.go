@@ -304,3 +304,47 @@ func TestDifficultyGrowsWithTheCode(t *testing.T) {
 		t.Errorf("300 lines are %s", got)
 	}
 }
+
+func TestPasswordGuessingIsSlowedDown(t *testing.T) {
+	a := newTestAPI(t)
+	guess := map[string]string{"email": "go@demo.com", "password": "wrong-password"}
+	for range 10 {
+		if status, body := a.call("POST", "/api/auth/login", "", guess); status != fiber.StatusUnauthorized {
+			t.Fatalf("status %d: %s", status, body)
+		}
+	}
+	if status, body := a.call("POST", "/api/auth/login", "", guess); status != fiber.StatusTooManyRequests || !strings.Contains(body, "wait a minute") {
+		t.Errorf("status %d: %s", status, body)
+	}
+	// Each route has its own limit.
+	if status, _ := a.call("POST", "/api/anonymize", "", map[string]string{"code": "x", "language": "go"}); status != fiber.StatusOK {
+		t.Errorf("masking is blocked too: status %d", status)
+	}
+}
+
+func TestVisitorsBehindAProxyAreToldApart(t *testing.T) {
+	attempt := func(app *fiber.App, visitor string) int {
+		req := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(`{"email":"go@demo.com","password":"wrong-password"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Real-IP", visitor)
+		resp, err := app.Test(req, 5000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	for proxies, expected := range map[string]int{
+		"0.0.0.0": fiber.StatusUnauthorized,    // the address that app.Test uses
+		"":        fiber.StatusTooManyRequests, // anyone could send the header
+	} {
+		a := newTestAPI(t)
+		a.server.TrustedProxies = proxies
+		app := a.server.App()
+		for range 10 {
+			attempt(app, "203.0.113.1")
+		}
+		if status := attempt(app, "203.0.113.2"); status != expected {
+			t.Errorf("proxies %q: status %d, expected %d", proxies, status, expected)
+		}
+	}
+}

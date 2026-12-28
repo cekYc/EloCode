@@ -5,10 +5,12 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/gofiber/contrib/websocket"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 
@@ -31,12 +33,13 @@ type Server struct {
 	Sandbox        *sandbox.Runner
 	Tokens         *auth.Tokens
 	AllowedOrigins string // comma-separated
+	TrustedProxies string // comma-separated addresses that may set X-Real-IP
 	RedisStatus    func() string
 }
 
 // App builds the HTTP application with all routes.
 func (s *Server) App() *fiber.App {
-	app := fiber.New(fiber.Config{
+	config := fiber.Config{
 		AppName:               "EloCode API",
 		BodyLimit:             maxBodySize,
 		DisableStartupMessage: true,
@@ -44,7 +47,14 @@ func (s *Server) App() *fiber.App {
 		// Without this, strings from c.Params and c.Query point into a buffer
 		// that later requests overwrite, corrupting anything we stored.
 		Immutable: true,
-	})
+	}
+	if s.TrustedProxies != "" {
+		// Otherwise every visitor seems to come from the proxy and shares its limits.
+		config.EnableTrustedProxyCheck = true
+		config.TrustedProxies = strings.Split(strings.ReplaceAll(s.TrustedProxies, " ", ""), ",")
+		config.ProxyHeader = "X-Real-IP"
+	}
+	app := fiber.New(config)
 
 	app.Use(recover.New())
 	app.Use(logger.New(logger.Config{Format: "${time} | ${status} | ${latency} | ${method} ${path}\n"}))
@@ -58,8 +68,8 @@ func (s *Server) App() *fiber.App {
 	app.Get("/ws", s.upgradeWebSocket, websocket.New(s.serveWebSocket))
 
 	api := app.Group("/api", s.identify)
-	api.Post("/auth/register", s.register)
-	api.Post("/auth/login", s.login)
+	api.Post("/auth/register", perMinute(10), s.register)
+	api.Post("/auth/login", perMinute(10), s.login)
 	api.Get("/me", requireUser, s.getMe)
 
 	api.Get("/users/:id", s.getProfile)
@@ -81,11 +91,23 @@ func (s *Server) App() *fiber.App {
 	api.Post("/queue/leave", requireUser, s.leaveExpertPool)
 	api.Get("/matchmaker/info", s.getMatchInfo)
 
-	api.Post("/anonymize", s.anonymize)
+	api.Post("/anonymize", perMinute(120), s.anonymize)
 	api.Get("/anonymizer/health", s.anonymizerHealth)
 	api.Get("/sandbox", s.getSandboxStatus)
-	api.Post("/sandbox/execute", requireUser, s.runCode)
+	api.Post("/sandbox/execute", requireUser, perMinute(20), s.runCode)
 	return app
+}
+
+// perMinute limits how often one address may call a route: guessing passwords and
+// keeping the anonymizer busy both take many requests.
+func perMinute(requests int) fiber.Handler {
+	return limiter.New(limiter.Config{
+		Max:        requests,
+		Expiration: time.Minute,
+		LimitReached: func(*fiber.Ctx) error {
+			return fiber.NewError(fiber.StatusTooManyRequests, "too many attempts, please wait a minute")
+		},
+	})
 }
 
 func (s *Server) health(c *fiber.Ctx) error {

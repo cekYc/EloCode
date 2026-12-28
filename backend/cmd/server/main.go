@@ -43,6 +43,7 @@ func main() {
 		Sandbox:        sandbox.NewRunner(cfg.SandboxEnabled, runTimeout),
 		Tokens:         auth.NewTokens(cfg.JWTSecret),
 		AllowedOrigins: cfg.AllowedOrigins,
+		TrustedProxies: cfg.TrustedProxies,
 		RedisStatus: func() string {
 			switch {
 			case redis == nil:

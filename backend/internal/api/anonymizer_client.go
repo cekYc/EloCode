@@ -39,6 +39,10 @@ type AnonymizeConfig struct {
 	// KeepNames stay readable and HideNames are always masked, whatever the rules say.
 	KeepNames []string `json:"keep_names,omitempty"`
 	HideNames []string `json:"hide_names,omitempty"`
+	// HideWords are also replaced inside longer names: acme in refundAcmeOrder.
+	HideWords []string `json:"hide_words,omitempty"`
+	// KnownNames are replacements from earlier code, which are used again.
+	KnownNames []NameMapping `json:"known_names,omitempty"`
 	// Texts are shown next to the code and masked with the same names.
 	Texts []string `json:"texts,omitempty"`
 }
