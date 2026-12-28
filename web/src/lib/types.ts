@@ -90,6 +90,14 @@ export interface AnonymizeOptions {
   anonymize_names: boolean;
   redact_secrets: boolean;
   strip_comments: boolean;
+  hide_words: string[]; // also replaced inside longer names
+  known_names: NameMapping[]; // replacements from earlier code, used again
+}
+
+/** Which name was replaced with what. */
+export interface NameMapping {
+  original: string;
+  anonymized: string;
 }
 
 /** Corrections to what is masked. */
@@ -104,7 +112,7 @@ export interface AnonymizeResult {
   secret_categories: string[];
   identifiers_anonymized: number;
   visible_names: string[]; // possibly your own, but left readable
-  name_mappings?: { original: string; anonymized: string }[];
+  name_mappings?: NameMapping[];
 }
 
 export interface ExecutionResult {

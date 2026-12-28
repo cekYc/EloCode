@@ -21,7 +21,7 @@ export default function Queue() {
 
   return (
     <div className="container stack">
-      <PageHeader title="Matchmaking" intro="Open questions are offered to the online expert whose rating in that language fits best." />
+      <PageHeader title="Answer questions" intro="Open questions are offered to the online expert whose rating in that language fits best." />
       <ErrorNotice message={error} retry={refresh} />
       {!status && loading && <Loading />}
       {status && (

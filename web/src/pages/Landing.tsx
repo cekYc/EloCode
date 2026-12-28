@@ -1,9 +1,5 @@
 import { Link } from 'react-router-dom';
 import { Code } from '../components/Code';
-import { useQuery } from '../hooks/useQuery';
-import { api } from '../lib/api';
-import { number, plural } from '../lib/format';
-import { RANKS, tierClass } from '../lib/rank';
 
 // Real input and output of the anonymizer.
 const ORIGINAL = `func refundAcmeOrder(id int) error {
@@ -25,35 +21,33 @@ const MASKED = `func func_1(id int) error {
     return func_2(conn, var_2, id)
 }`;
 
-export default function Landing() {
-  const { data: stats } = useQuery(api.getStats, []);
+const COMMANDS = `elocode-mask learn                        # read the project once
+elocode-mask mask refund.go --note --copy # paste this into the AI
+elocode-mask restore --paste              # its answer, in your names`;
 
+export default function Landing() {
   return (
     <div className="container">
       <section className="hero">
         <div className="hero-text">
-          <h1>Get your code reviewed without showing your secrets</h1>
+          <h1>Use AI on code you cannot share</h1>
           <p>
-            EloCode replaces passwords, keys and your own names before anyone else sees your code.
-            Then it finds a reviewer whose rating in that language fits the problem.
+            EloCode replaces secrets and your own names before an AI sees your code.
+            When the answer comes back, it puts your names in again.
           </p>
           <div className="row">
-            <Link to="/arena/new" className="button primary">Ask a question</Link>
-            <Link to="/arena" className="button">Browse questions</Link>
+            <Link to="/mask" className="button primary">Mask some code</Link>
+            <Link to="/arena" className="button">Ask a person</Link>
           </div>
-          {stats && (
-            <p className="muted small tabular" style={{ fontSize: '0.9375rem' }}>
-              {plural(stats.totalQuestions, 'question')}, {number(stats.totalSolved)} solved, {number(stats.onlineNow)} online now
-            </p>
-          )}
+          <p className="small">Free, open source, no account needed.</p>
         </div>
         <div className="masking">
           <div className="panel">
-            <div className="panel-header"><h3>What you write</h3></div>
+            <div className="panel-header"><h3>Your code</h3></div>
             <Code code={ORIGINAL} language="go" />
           </div>
           <div className="panel">
-            <div className="panel-header"><h3>What reviewers see</h3></div>
+            <div className="panel-header"><h3>What the AI sees</h3></div>
             <Code code={MASKED} language="go" compareWith={ORIGINAL} />
           </div>
         </div>
@@ -63,27 +57,31 @@ export default function Landing() {
         <h2>How it works</h2>
         <ol className="steps">
           <li>
-            <h3>1. Share the part that fails</h3>
-            <p>Paste it here, or send it from your terminal with <code>elocode push</code>. You can check the masked version first.</p>
+            <h3>1. Mask</h3>
+            <p>Passwords, keys and names are replaced. Library calls stay as they are, so the code can still be understood and usually still compiles.</p>
           </li>
           <li>
-            <h3>2. A matching reviewer is asked</h3>
-            <p>Reviewers have a separate rating for every language. Harder questions go to higher ratings.</p>
+            <h3>2. Ask any AI</h3>
+            <p>Paste the masked code into the chat you already use. Names that might be yours but stayed readable are listed first.</p>
           </li>
           <li>
-            <h3>3. Accept the answer that works</h3>
-            <p>The solver receives your bounty and a higher rating. With <code>elocode fix --apply</code> the solution lands in your file.</p>
+            <h3>3. Restore</h3>
+            <p>Paste the answer back. <code>func_1</code> becomes your function again, in the text and in the code.</p>
           </li>
         </ol>
       </section>
 
       <section className="section">
-        <h2>Ratings and ranks</h2>
-        <ul className="rank-scale">
-          {RANKS.map(({ tier, from }) => (
-            <li key={tier} className={`rank ${tierClass(tier)}`}>{tier}<span>{from ? `from ${from}` : 'below 1000'}</span></li>
-          ))}
-        </ul>
+        <h2>For code that may not leave your computer</h2>
+        <p className="section-intro">The command line tool does the same without a server, an account or a network connection. It keeps names the same across all files of a project.</p>
+        <div className="panel"><Code code={COMMANDS} language="bash" /></div>
+      </section>
+
+      <section className="section">
+        <h2>When the AI is stuck too</h2>
+        <p className="section-intro">
+          Share the masked code with a developer who is rated in that language, and offer a bounty for the answer. <Link to="/arena">See open questions</Link>
+        </p>
       </section>
     </div>
   );

@@ -76,7 +76,7 @@ export const api = {
     request<LeaderboardEntry[]>(`/leaderboard?language=${encodeURIComponent(language || 'global')}`),
   getStats: () => request<Stats>('/stats'),
 
-  anonymize: (code: string, language: string, options: AnonymizeOptions, { keep, hide }: NameChoices) =>
+  anonymize: (code: string, language: string, options: Partial<AnonymizeOptions>, { keep, hide }: NameChoices) =>
     post<AnonymizeResult>('/anonymize', { code, language, ...options, include_mappings: true, keep_names: keep, hide_names: hide }),
 
   getQueueStatus: () => request<QueueStatus>('/queue/status'),

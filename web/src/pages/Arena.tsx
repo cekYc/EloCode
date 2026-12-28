@@ -38,7 +38,8 @@ export default function Arena() {
 
   return (
     <div className="container">
-      <PageHeader title="Arena" intro="Questions from developers who are stuck. Solve one to earn its bounty and raise your rating.">
+      <PageHeader title="Ask a person" intro="When an AI gets stuck, ask a developer who is rated in that language. They only see the masked code.">
+        <Link to="/queue" className="button">Answer questions</Link>
         <Link to="/arena/new" className="button primary">Ask a question</Link>
       </PageHeader>
 

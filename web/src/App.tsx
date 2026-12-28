@@ -1,14 +1,14 @@
-import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import LiveNotifications from './components/LiveNotifications';
 import Navbar from './components/Navbar';
 import { AuthProvider } from './hooks/useAuth';
 import { LiveProvider } from './hooks/useLive';
 import { ToastProvider } from './hooks/useToasts';
-import Anonymizer from './pages/Anonymizer';
 import Arena from './pages/Arena';
 import { SignIn, SignUp } from './pages/Auth';
 import Landing from './pages/Landing';
 import Leaderboard from './pages/Leaderboard';
+import MaskCode from './pages/MaskCode';
 import NewQuestion from './pages/NewQuestion';
 import NotFound from './pages/NotFound';
 import Profile from './pages/Profile';
@@ -31,7 +31,8 @@ export default function App() {
                 <Route path="/arena/:id" element={<ById page={QuestionDetail} />} />
                 <Route path="/leaderboard" element={<Leaderboard />} />
                 <Route path="/profile/:id" element={<ById page={Profile} />} />
-                <Route path="/anonymizer" element={<Anonymizer />} />
+                <Route path="/mask" element={<MaskCode />} />
+                <Route path="/anonymizer" element={<Navigate to="/mask" replace />} />
                 <Route path="/queue" element={<Queue />} />
                 <Route path="/login" element={<SignIn />} />
                 <Route path="/register" element={<SignUp />} />

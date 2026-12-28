@@ -6,6 +6,7 @@ import { useQuery } from '../hooks/useQuery';
 import { api } from '../lib/api';
 import { number } from '../lib/format';
 import { LANGUAGES, languageName } from '../lib/languages';
+import { RANKS, tierClass } from '../lib/rank';
 
 export default function Leaderboard() {
   const { user } = useAuth();
@@ -46,6 +47,15 @@ export default function Leaderboard() {
           )}
         </div>
       )}
+
+      <section className="section">
+        <h2>Ranks</h2>
+        <ul className="rank-scale">
+          {RANKS.map(({ tier, from }) => (
+            <li key={tier} className={`rank ${tierClass(tier)}`}>{tier}<span>{from ? `from ${from}` : 'below 1000'}</span></li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

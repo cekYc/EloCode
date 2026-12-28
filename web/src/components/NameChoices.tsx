@@ -14,7 +14,8 @@ export default function NameChoices({ result, choices, onChange }: NameChoicesPr
   const { keep, hide } = choices;
   const without = (list: string[], name: string) => list.filter((n) => n !== name);
   const readable = [...new Set([...result.visible_names, ...keep])];
-  const masked = result.name_mappings ?? [];
+  // Parts of names (Org1) are chosen with the list of words instead.
+  const masked = (result.name_mappings ?? []).filter((m) => !/^org\d+$/i.test(m.anonymized));
   const isMasked = new Set(masked.map((m) => m.original));
 
   const hideName = (name: string) =>

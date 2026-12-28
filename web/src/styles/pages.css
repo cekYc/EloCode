@@ -6,8 +6,11 @@
 .masking { display: grid; gap: 12px; }
 .masking .code { padding: 12px 0; font-size: 0.8125rem; }
 .masking .panel-header { min-height: 42px; }
+.panel + .section { margin-top: 48px; }
 .section { padding: 48px 0; border-top: 1px solid var(--border); }
 .section > h2 { margin-bottom: 28px; font-size: 1.5rem; }
+.section > h2:has(+ .section-intro) { margin-bottom: 8px; }
+.section-intro { max-width: 68ch; margin-bottom: 20px; color: var(--text-muted); }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; counter-reset: step; }
 .steps h3 { margin-bottom: 6px; font-size: 1.0625rem; }
 .steps p { color: var(--text-muted); }
@@ -54,10 +57,16 @@
   .facts { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* --- Two equal panes: anonymizer, new question --- */
+/* --- Two equal panes: mask code, new question --- */
 .panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
 .panes .code { max-height: 560px; }
 .panes .panel > textarea.code-input { height: 560px; }
+.panes.short .output { max-height: 300px; }
+.panes.short .panel > textarea.code-input { height: 300px; }
+.panes .panel > .notice { margin: 0 20px 20px; overflow-wrap: anywhere; }
+.word-list { flex: 1 1 200px; max-width: 280px; }
+.mode-hint { margin: -4px 0 16px; }
+.section-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 860px) {
   .panes { grid-template-columns: minmax(0, 1fr); }
@@ -66,6 +75,12 @@
 }
 
 .name-choices { display: grid; gap: 20px; padding: 20px; border-top: 1px solid var(--border); }
+.names-panel { margin-top: 24px; }
+.names-panel .name-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 48px; border-top: 0; }
+.names-panel .name-choices form { grid-column: 1 / -1; max-width: 520px; }
+@media (max-width: 860px) {
+  .names-panel .name-choices { grid-template-columns: minmax(0, 1fr); }
+}
 .name-choices h3 + p { margin: 2px 0 10px; }
 .name-choices .input { flex: 1; min-width: 180px; }
 .name-chip {

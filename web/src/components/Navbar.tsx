@@ -6,10 +6,9 @@ import { useTheme } from '../hooks/useTheme';
 import { Avatar, Bounty } from './Badges';
 
 const LINKS = [
-  { to: '/arena', label: 'Arena' },
-  { to: '/queue', label: 'Matchmaking' },
+  { to: '/mask', label: 'Mask code' },
+  { to: '/arena', label: 'Ask a person' },
   { to: '/leaderboard', label: 'Leaderboard' },
-  { to: '/anonymizer', label: 'Anonymizer' },
 ];
 
 export default function Navbar() {
@@ -41,7 +40,7 @@ export default function Navbar() {
             ) : !loading && (
               <>
                 <Link to="/login" className="nav-link">Sign in</Link>
-                <Link to="/register" className="button primary compact">Create account</Link>
+                <Link to="/register" className="button compact">Create account</Link>
               </>
             )}
             <button className="icon-button" onClick={toggleTheme} title="Switch theme" aria-label={`Use the ${theme === 'dark' ? 'light' : 'dark'} theme`}>

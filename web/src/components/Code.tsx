@@ -28,7 +28,8 @@ export function Code({ code, language, compareWith }: CodeProps) {
   );
 }
 
-export function CopyButton({ text }: { text: string }) {
+/** An icon, or with `wide` a button that also shows its label. */
+export function CopyButton({ text, label = 'Copy code', wide = false }: { text: string; label?: string; wide?: boolean }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -37,9 +38,10 @@ export function CopyButton({ text }: { text: string }) {
   }, [copied]);
 
   return (
-    <button className="icon-button" title="Copy code" aria-label={copied ? 'Copied' : 'Copy code'}
+    <button type="button" className={wide ? 'button compact' : 'icon-button'} title={label} aria-label={copied ? 'Copied' : label}
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>
-      {copied ? <Check size={18} /> : <Copy size={18} />}
+      {copied ? <Check size={wide ? 16 : 18} /> : <Copy size={wide ? 16 : 18} />}
+      {wide && (copied ? 'Copied' : label)}
     </button>
   );
 }
