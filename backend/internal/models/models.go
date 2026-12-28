@@ -163,6 +163,9 @@ type CreateQuestionReq struct {
 	Language    string   `json:"language"`
 	Tags        []string `json:"tags"`
 	Bounty      int      `json:"bounty"`
+	// Corrections to what is masked, as chosen in the preview.
+	KeepNames []string `json:"keepNames"`
+	HideNames []string `json:"hideNames"`
 	// Difficulty is intentionally omitted — the system assigns it from code
 	// structure so it can't be gamed.
 }

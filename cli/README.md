@@ -24,6 +24,10 @@ ELOCODE_PASSWORD=… elocode login -e you@example.com -p "$ELOCODE_PASSWORD"
 # Preview the anonymized version without submitting
 elocode push payments.go --lines 5-11 --dry-run
 
+# Names that may be yours but stay readable are listed, and you are asked before
+# they are shared (--yes skips the question). Hide or keep names:
+elocode push payments.go --hide acme,chargeCustomer --keep github.com/acme/tool
+
 # Push a code block as a challenge (difficulty is assessed automatically)
 elocode push payments.go \
   --lines 5-11 \

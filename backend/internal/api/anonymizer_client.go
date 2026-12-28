@@ -36,7 +36,17 @@ type AnonymizeConfig struct {
 	// IncludeMappings also returns which name became which. Only pass this back to
 	// the person who sent the code.
 	IncludeMappings bool `json:"include_mappings"`
+	// KeepNames stay readable and HideNames are always masked, whatever the rules say.
+	KeepNames []string `json:"keep_names,omitempty"`
+	HideNames []string `json:"hide_names,omitempty"`
+	// Texts are shown next to the code and masked with the same names.
+	Texts []string `json:"texts,omitempty"`
 }
+
+// ErrNotMaskable is code the anonymizer refuses. Its message is written for the user.
+type ErrNotMaskable struct{ Message string }
+
+func (e *ErrNotMaskable) Error() string { return e.Message }
 
 type AnonymizeResponse struct {
 	AnonymizedCode        string        `json:"anonymized_code"`
@@ -47,6 +57,9 @@ type AnonymizeResponse struct {
 	ASTParsed             bool          `json:"ast_parsed"`
 	ASTSummary            *ASTSummary   `json:"ast_summary"`
 	NameMappings          []NameMapping `json:"name_mappings,omitempty"`
+	// VisibleNames may be the user's own but were left readable.
+	VisibleNames []string `json:"visible_names"`
+	Texts        []string `json:"texts"`
 }
 
 type NameMapping struct {
@@ -83,6 +96,13 @@ func (ac *AnonymizerClient) Anonymize(req AnonymizeRequest) (*AnonymizeResponse,
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnonymizerResponse))
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
+	}
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(data, &refusal)
+		return nil, &ErrNotMaskable{Message: refusal.Error}
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("status %d: %s", resp.StatusCode, data)

@@ -52,14 +52,18 @@ Examples:
 		}
 
 		// The same masking the server applies, to learn which name became which.
-		anon, err := c.anonymize(code, lang)
+		names := nameFlags(cmd)
+		anon, err := c.anonymize(code, lang, names)
 		if err != nil {
+			return err
+		}
+		if err := confirmVisible(cmd, anon.VisibleNames); err != nil {
 			return err
 		}
 		var q Question
 		if err := c.do("POST", "/questions", map[string]any{
 			"title": "Fix " + filepath.Base(file), "description": desc, "code": code, "language": lang,
-			"tags": []string{"live-fix"}, "bounty": bounty,
+			"tags": []string{"live-fix"}, "bounty": bounty, "keepNames": names.keep, "hideNames": names.hide,
 		}, &q); err != nil {
 			return err
 		}
@@ -145,4 +149,5 @@ func init() {
 	fixCmd.Flags().IntP("bounty", "b", 50, "bounty to offer")
 	fixCmd.Flags().String("desc", "", "what goes wrong, or an error message")
 	fixCmd.Flags().Duration("timeout", 10*time.Minute, "how long to wait")
+	addNameFlags(fixCmd)
 }

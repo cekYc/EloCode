@@ -28,7 +28,7 @@ func (s *Server) anonymize(c *fiber.Ctx) error {
 		Code: req.Code, Language: models.NormalizeLanguage(req.Language), Config: req.AnonymizeConfig,
 	})
 	if err != nil {
-		return anonymizerDown(err)
+		return anonymizerFailed(err)
 	}
 	return c.JSON(result)
 }
@@ -51,7 +51,11 @@ func (s *Server) redact(text string) (string, int, error) {
 	return result.AnonymizedCode, result.SecretsRedacted, nil
 }
 
-func anonymizerDown(err error) error {
+func anonymizerFailed(err error) error {
+	var refused *ErrNotMaskable
+	if errors.As(err, &refused) {
+		return fiber.NewError(fiber.StatusUnprocessableEntity, refused.Message)
+	}
 	log.Printf("[Anonymizer] %v", err)
 	return fiber.NewError(fiber.StatusServiceUnavailable,
 		"the anonymizer service is not available, so nothing was shared; please try again later")
@@ -89,7 +93,7 @@ func (s *Server) runCode(c *fiber.Ctx) error {
 	for _, output := range []*string{&result.Stdout, &result.Stderr} {
 		clean, redacted, err := s.redact(*output)
 		if err != nil {
-			return anonymizerDown(err)
+			return anonymizerFailed(err)
 		}
 		*output = clean
 		result.SecretsRedacted += redacted

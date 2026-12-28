@@ -20,7 +20,8 @@ Difficulty is assessed automatically from the code — there is no flag for it.
 Examples:
   elocode push main.go --lines 45-90 --title "Goroutine leak" --bounty 50
   elocode push server.rs -l 12-40 -t "Lifetime error" --tags async,lifetime
-  elocode push query.py --dry-run        # preview anonymization only`,
+  elocode push query.py --dry-run        # preview anonymization only
+  elocode push api.go --hide acme,chargeCustomer --keep github.com/acme/tool`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		file := args[0]
@@ -65,7 +66,8 @@ Examples:
 		c := newClient()
 
 		// Preview the anonymization (public endpoint — works even when logged out).
-		anon, err := c.anonymize(code, lang)
+		names := nameFlags(cmd)
+		anon, err := c.anonymize(code, lang, names)
 		if err != nil {
 			return err
 		}
@@ -77,10 +79,17 @@ Examples:
 			anon.SecretsRedacted, anon.IdentifiersAnonymized)
 
 		if dryRun {
+			if len(anon.VisibleNames) > 0 {
+				fmt.Printf("These names stay readable: %s\n", strings.Join(anon.VisibleNames, ", "))
+			}
 			fmt.Println("dry-run: nothing submitted.")
 			return nil
 		}
 		if err := c.requireAuth(); err != nil {
+			return err
+		}
+
+		if err := confirmVisible(cmd, anon.VisibleNames); err != nil {
 			return err
 		}
 
@@ -94,7 +103,7 @@ Examples:
 		var q Question
 		if err := c.do("POST", "/questions", map[string]any{
 			"title": title, "description": desc, "code": code, "language": lang,
-			"tags": tags, "bounty": bounty,
+			"tags": tags, "bounty": bounty, "keepNames": names.keep, "hideNames": names.hide,
 		}, &q); err != nil {
 			return err
 		}
@@ -114,4 +123,5 @@ func init() {
 	pushCmd.Flags().String("desc", "", "description / what you've tried")
 	pushCmd.Flags().String("tags", "", "comma-separated tags")
 	pushCmd.Flags().Bool("dry-run", false, "preview anonymization without submitting")
+	addNameFlags(pushCmd)
 }

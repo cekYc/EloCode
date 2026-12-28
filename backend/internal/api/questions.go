@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"log"
 	"strings"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ const (
 	maxTitle       = 200
 	maxDescription = 10_000
 	maxTags        = 8
+	maxNameChoices = 500
 	defaultPerPage = 20
 	maxPerPage     = 100
 )
@@ -39,24 +41,28 @@ func (s *Server) createQuestion(c *fiber.Ctx) error {
 		return badRequest("title must be at most 200 characters")
 	case utf8.RuneCountInString(description) > maxDescription:
 		return badRequest("description must be at most 10,000 characters")
+	case len(req.KeepNames)+len(req.HideNames) > maxNameChoices:
+		return badRequest("too many names to keep or hide")
 	}
 
 	// Mask everything before storing or sharing it. When that is impossible the
 	// question is refused: nobody could read it, and its bounty would be stuck.
 	masked, err := s.Anonymizer.Anonymize(AnonymizeRequest{
 		Code: q.Code, Language: q.Language,
-		Config: AnonymizeConfig{AnonymizeNames: true, RedactSecrets: true},
+		Config: AnonymizeConfig{
+			AnonymizeNames: true, RedactSecrets: true,
+			KeepNames: req.KeepNames, HideNames: req.HideNames,
+			Texts: []string{title, description},
+		},
 	})
 	if err != nil {
-		return anonymizerDown(err)
+		return anonymizerFailed(err)
+	}
+	if len(masked.Texts) != 2 {
+		return anonymizerFailed(errors.New("the title and description were not masked"))
 	}
 	q.AnonymizedCode = masked.AnonymizedCode
-	if q.Title, _, err = s.redact(title); err != nil {
-		return anonymizerDown(err)
-	}
-	if q.Description, _, err = s.redact(description); err != nil {
-		return anonymizerDown(err)
-	}
+	q.Title, q.Description = masked.Texts[0], masked.Texts[1]
 
 	// The server rates the difficulty, so nobody can label an easy question
 	// "expert" to give away Elo.

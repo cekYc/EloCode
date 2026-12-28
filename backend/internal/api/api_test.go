@@ -29,9 +29,23 @@ func (f *fakeAnonymizer) Anonymize(req AnonymizeRequest) (*AnonymizeResponse, er
 	if f.down {
 		return nil, errors.New("connection refused")
 	}
+	if req.Code == "too complex" {
+		return nil, &ErrNotMaskable{Message: "try a smaller part"}
+	}
+	mask := func(text string) string {
+		for _, name := range req.Config.HideNames {
+			text = strings.ReplaceAll(text, name, "hidden")
+		}
+		return strings.ReplaceAll(text, "hunter2", "REDACTED")
+	}
+	texts := make([]string, len(req.Config.Texts))
+	for i, text := range req.Config.Texts {
+		texts[i] = mask(text)
+	}
 	return &AnonymizeResponse{
-		AnonymizedCode:  strings.ReplaceAll(req.Code, "hunter2", "REDACTED"),
+		AnonymizedCode:  mask(req.Code),
 		SecretsRedacted: strings.Count(req.Code, "hunter2"),
+		Texts:           texts,
 	}, nil
 }
 
@@ -160,6 +174,28 @@ func TestQuestionIsRefusedWhenItCannotBeMasked(t *testing.T) {
 	}
 	if me := want[models.User](a, 200, "GET", "/api/me", asker.Token, nil); me.Tokens != 500 {
 		t.Fatalf("the bounty was taken anyway: %d tokens left", me.Tokens)
+	}
+}
+
+func TestNameChoicesReachTheAnonymizer(t *testing.T) {
+	a := newTestAPI(t)
+	asker := a.signUp("asker")
+	q := want[models.Question](a, 201, "POST", "/api/questions", asker.Token, models.CreateQuestionReq{
+		Title: "Acme bug", Description: "in Acme", Code: "Acme()", Language: "go", HideNames: []string{"Acme"},
+	})
+	if q.Title != "hidden bug" || q.Description != "in hidden" || q.AnonymizedCode != "hidden()" {
+		t.Fatalf("got %+v", q)
+	}
+}
+
+func TestCodeThatCannotBeMaskedIsExplained(t *testing.T) {
+	a := newTestAPI(t)
+	asker := a.signUp("asker")
+	for _, path := range []string{"/api/questions", "/api/anonymize"} {
+		body := map[string]any{"title": "t", "code": "too complex", "language": "go"}
+		if status, raw := a.call("POST", path, asker.Token, body); status != 422 || !strings.Contains(raw, "try a smaller part") {
+			t.Errorf("%s: %d %s", path, status, raw)
+		}
 	}
 }
 

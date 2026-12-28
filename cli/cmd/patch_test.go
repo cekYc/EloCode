@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -55,6 +56,14 @@ func TestPatchWithRedactedSecretsDoesNotTouchTheOriginal(t *testing.T) {
 	}
 	wantContent(t, file, "key := \"real\"\n")
 	wantContent(t, written, "key := \"REDACTED\"\n")
+}
+
+func TestSharingNeedsAClearYes(t *testing.T) {
+	for answer, shared := range map[string]bool{"y\n": true, "YES\r\n": true, "n\n": false, "\n": false, "": false, "maybe\n": false} {
+		if err := confirm(strings.NewReader(answer), "Share?"); (err == nil) != shared {
+			t.Errorf("answer %q: %v", answer, err)
+		}
+	}
 }
 
 func TestExtractLines(t *testing.T) {
