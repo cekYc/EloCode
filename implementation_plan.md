@@ -1,7 +1,7 @@
-# 🏁 EloCode Uçtan Uca Geliştirme ve Tamamlama Raporu (Implementation Plan)
+# 🏁 EloCode Geliştirme Planı
 
-## Proje Durumu: Tüm Fazlar %100 Başarıyla Tamamlandı & Canlı Üretime Alındı!
-Bu dosya, EloCode projesi kapsamında baştan sona planlanan, tasarlanan ve inşa edilen teknik fazların nihai başarı durumunu özetler. Her bir faz endüstriyel kalitede derlenmiş ve testlerden başarıyla ayrılmıştır.
+## Proje durumu (27 Aralık 2026)
+Faz 1-4 çalışıyor, Faz 5'te baştan sona gözden geçirildi ve düzeltildi. Proje henüz herkese açık yayına hazır değil: eksikler en alttaki "Sıradaki adım" bölümünde.
 
 ---
 
@@ -31,5 +31,21 @@ Bu dosya, EloCode projesi kapsamında baştan sona planlanan, tasarlanan ve inş
 
 ---
 
-## 🏆 Sonuç ve Gelecek Stratejisi
-Platform tüm hatlarıyla sıfır derleme hatasıyla (`go build`, `tsc && vite build`, `cargo test`) ispatlanmış ve kilitlenmiştir. Sıradaki adımlarda küresel lansmana çıkış, prod deploy rejimleri (Kubernetes / Terraform) ve eklendiğinde AI Destekli Kod Hakemliği modülleri tasarlanmaya açıktır.
+### ✅ Faz 5: Önceki fazların düzeltilmesi ve yeni arayüz (Tamamlandı)
+- [x] **Gizlilik:** `password := "..."`, JSON içindeki şifreler, `localhost` bağlantıları, test yanındaki anahtarlar ve EC/OpenSSH anahtarları artık maskeleniyor. Maskeleme servisi kapalıysa soru hiç paylaşılmıyor.
+- [x] **Güvenlik:** Kod çalıştırma giriş istiyor ve varsayılan olarak kapalı. JWT anahtarı koddan çıkarıldı. WebSocket kimliği token'dan geliyor. E-postalar başkalarına gösterilmiyor.
+- [x] **Puan ve jeton:** PostgreSQL'de Elo artık gerçekten güncelleniyor, aynı bakiye iki kez harcanamıyor, eksi ödül ve tekrarlı oy engellendi. İki depo da aynı kuralları (`rules.go`) ve aynı testleri kullanıyor.
+- [x] **Eşleştirme:** Uzman, soru çözülünce boşa çıkıyor. Tarayıcısını kapatana soru gitmiyor. Sunucu yeniden başlayınca açık sorular kuyruğa dönüyor.
+- [x] **CLI:** `fix --apply` yalnızca onaylanan çözümü uyguluyor, maskeli adları geri çeviriyor ve yedek alıyor.
+- [x] **Arayüz:** Açık/koyu tema, renkli ve satır numaralı kod, telefon düzeni, tek dil (İngilizce), hata mesajları.
+- [x] Backend ve CLI için ilk testler.
+
+---
+
+## 🧭 Sıradaki adım: yayına hazırlık
+1. **Daha iyi maskeleme:** Fonksiyon parametreleri, struct alanları ve başka dosyalardan gelen adlar henüz maskelenmiyor. Tree-sitter derleniyor ama bütün adları değiştirdiği için kapalı: yalnızca kullanıcının tanımladığı adları değiştirecek hale getirilmeli.
+2. **Konteynerli sandbox:** Kod şu an sunucunun kullanıcısıyla çalışıyor. Ağ erişimi olmayan, bellek sınırlı konteynerlere taşınmadan yabancılara açılmamalı. Denemek için Docker gerekiyor.
+3. **CI ve dağıtım:** Testleri her push'ta çalıştırmak, giriş denemelerine hız sınırı koymak, HTTPS ve veritabanı yedekleri.
+4. **AI kod hakemi:** Hangi sağlayıcının kullanılacağı ve maskeli kodun dışarı gönderilip gönderilemeyeceği önce karara bağlanmalı.
+
+Ayrıca karar bekleyenler: sezon sıfırlaması ne zaman çalışacak, süper havuz çarpanı (1.5x) hangi jetonlardan karşılanacak (yoktan jeton üretirse iki hesap arasında sınırsız kazanç sağlar), `LICENSE` dosyası eklenecek mi.
