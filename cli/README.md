@@ -1,6 +1,7 @@
 # elocode CLI
 
-Push a focused code block to the EloCode arena straight from your terminal.
+Ask a person: push a focused code block to EloCode straight from your terminal.
+To mask code for an AI, use `elocode-mask` instead (see the [main README](../README.md)).
 The selected lines are **anonymized** (secrets redacted, identifiers masked)
 before submission, then routed to expert reviewers by language and Elo.
 

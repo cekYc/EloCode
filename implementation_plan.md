@@ -1,7 +1,7 @@
 # 🏁 EloCode Geliştirme Planı
 
-## Proje durumu (27 Aralık 2026)
-Faz 1-4 çalışıyor, Faz 5'te baştan sona gözden geçirildi ve düzeltildi. Proje henüz herkese açık yayına hazır değil: eksikler en alttaki "Sıradaki adım" bölümünde.
+## Proje durumu (28 Aralık 2026)
+Pazar araştırmasından sonra ana ürün değişti: önce yapay zekâ için maskeleme, ikinci sırada insana sorma. Proje henüz herkese açık yayına hazır değil: eksikler en alttaki "Sıradaki adım" bölümünde.
 
 ---
 
@@ -49,9 +49,27 @@ Faz 1-4 çalışıyor, Faz 5'te baştan sona gözden geçirildi ve düzeltildi. 
 
 ---
 
-## 🧭 Sıradaki adım: yayına hazırlık
-1. **Konteynerli sandbox:** Kod şu an sunucunun kullanıcısıyla çalışıyor. Ağ erişimi olmayan, bellek sınırlı konteynerlere taşınmadan yabancılara açılmamalı. Denemek için Docker gerekiyor.
-2. **CI ve dağıtım:** Testleri her push'ta çalıştırmak, giriş denemelerine hız sınırı koymak, HTTPS ve veritabanı yedekleri.
-3. **AI kod hakemi:** Hangi sağlayıcının kullanılacağı ve maskeli kodun dışarı gönderilip gönderilemeyeceği önce karara bağlanmalı.
+### ✅ Faz 7: Pazara göre yeniden konumlama (Tamamlandı)
+Neden: Herkese açık soru-cevap siteleri çöktü (Stack Overflow ayda yaklaşık 1.000 yeni soruya indi), yapay zekâya kod sızdırma kaygısı ise büyüyor.
+- [x] `elocode-mask`: sunucusuz ve hesapsız yerel araç (`mask`, `restore`, `learn`, `names`).
+- [x] Cevabı kendi adlarına geri çevirme, web'de tarayıcının içinde.
+- [x] Bir projenin bütün dosyalarında aynı ad haritası.
+- [x] Yalnızca seçilen kelimeleri gizleyen mod.
+- [x] Rust makrolarında anahtar kelimelerin yeniden adlandırılması düzeltildi, Go ve Rust standart kütüphane listeleri genişletildi. Derlenen Rust kütüphaneleri 11/24'ten 21/24'e, Go paketleri 128/144'ten 133/144'e çıktı.
+- [x] Giriş ve kayıt için dakikada 10 deneme sınırı, maskeleme ve kod çalıştırma için de sınır.
+- [x] Her push'ta otomatik testler: üç işletim sisteminde maskeleme, PostgreSQL ile depolama, web ve Docker kurulumu. `elocode-mask` programları da burada hazırlanıyor.
+- [x] Başka Windows bilgisayarlarda derlemeyi bozan sabit Visual Studio yolları kaldırıldı.
 
-Ayrıca karar bekleyenler: sezon sıfırlaması ne zaman çalışacak, süper havuz çarpanı (1.5x) hangi jetonlardan karşılanacak (yoktan jeton üretirse iki hesap arasında sınırsız kazanç sağlar).
+---
+
+## 🧭 Sıradaki adım
+1. **Talebi doğrula (kod yazmadan önce):** Kodunu yapay zekâya vermesi kısıtlı 10-15 geliştiriciyle görüş. En az 5'i aracı ikinci hafta da kullanmıyorsa yönü yeniden düşün.
+2. **Claude Code koruması:** Kopyala-yapıştır yerine, aracın okuduğu dosyaları hook ile maskeleyip düzenlemeleri geri çevirmek. En yakın rakibin (Veilio) kendi ölçümüne göre yalnızca MCP ya da CLI sunmak yetmiyor: proje adları 96 oturumun 93-95'inde modele ulaşmış.
+3. **Cevap kalitesi ölçümü:** Aynı soruları maskesiz, hafif ve tam maskeli sorup sonuçları karşılaştırmak. Ürünün en büyük riski bu.
+4. **Kolay kurulum:** Programlar şu an yalnızca CI sayfasından, GitHub girişiyle indiriliyor. İlk sürüm etiketiyle birlikte Releases sayfasına konmalı.
+5. **Python, Java, TypeScript, C ve C++ için** aynı derleme ölçümü.
+
+### İnsana sorma bölümü yabancılara açılacaksa
+- **Konteynerli sandbox:** Kod şu an sunucunun kullanıcısıyla çalışıyor. Ağ erişimi olmayan, bellek sınırlı konteynerlere taşınmadan yabancılara açılmamalı.
+- **Dağıtım:** HTTPS ve veritabanı yedekleri.
+- Karar bekleyenler: sezon sıfırlaması ne zaman çalışacak, süper havuz çarpanı (1.5x) hangi jetonlardan karşılanacak (yoktan jeton üretirse iki hesap arasında sınırsız kazanç sağlar).
