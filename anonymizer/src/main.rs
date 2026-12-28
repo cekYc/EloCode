@@ -1,9 +1,9 @@
 use actix_web::{web, App, HttpServer, HttpResponse, middleware};
 use actix_cors::Cors;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use log::info;
 
-use elocode_anonymizer::{anonymize, AnonymizeConfig, is_language_supported, supported_languages};
+use elocode_anonymizer::{anonymize, AnonymizeConfig, is_language_supported, supported_languages, ENGINE};
 
 /// Request body for the anonymize endpoint
 #[derive(Debug, Deserialize)]
@@ -15,26 +15,6 @@ struct AnonymizeRequest {
     /// Optional configuration overrides
     #[serde(default)]
     config: AnonymizeConfig,
-}
-
-/// Response body for the anonymize endpoint
-#[derive(Debug, Serialize)]
-struct AnonymizeResponse {
-    /// The anonymized source code
-    anonymized_code: String,
-    /// Language detected/used
-    language: String,
-    /// Number of secrets redacted
-    secrets_redacted: usize,
-    /// Types of secrets found
-    secret_categories: Vec<String>,
-    /// Number of identifiers anonymized
-    identifiers_anonymized: usize,
-    /// Whether AST parsing was successful
-    ast_parsed: bool,
-    /// AST summary (node counts, depth, etc.)
-    ast_summary: Option<elocode_anonymizer::parser::languages::AstSummary>,
-
 }
 
 /// POST /api/anonymize — Main anonymization endpoint
@@ -61,17 +41,7 @@ async fn handle_anonymize(body: web::Json<AnonymizeRequest>) -> HttpResponse {
         req.config.anonymize_names
     );
 
-    let result = anonymize(&req.code, &req.language, &req.config);
-
-    HttpResponse::Ok().json(AnonymizeResponse {
-        anonymized_code: result.anonymized_code,
-        language: result.language,
-        secrets_redacted: result.secrets_redacted,
-        secret_categories: result.secret_categories,
-        identifiers_anonymized: result.identifiers_anonymized,
-        ast_parsed: result.ast_parsed,
-        ast_summary: result.ast_summary,
-    })
+    HttpResponse::Ok().json(anonymize(&req.code, &req.language, &req.config))
 }
 
 /// GET /api/languages — List supported languages
@@ -99,8 +69,8 @@ async fn health() -> HttpResponse {
     HttpResponse::Ok().json(serde_json::json!({
         "status": "ok",
         "service": "elocode-anonymizer",
-        "version": "0.1.0",
-        "engine": "tree-sitter + regex"
+        "version": env!("CARGO_PKG_VERSION"),
+        "engine": ENGINE
     }))
 }
 

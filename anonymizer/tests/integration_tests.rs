@@ -112,3 +112,31 @@ fn test_stdlib_preserved() {
     assert!(result.anonymized_code.contains("print"));
     assert!(result.anonymized_code.contains("os"));
 }
+
+#[test]
+fn mappings_are_only_returned_on_request() {
+    let code = "func calculateRevenue() {}";
+    assert!(anonymize(code, "go", &AnonymizeConfig::default()).name_mappings.is_empty());
+
+    let config = AnonymizeConfig { include_mappings: true, ..Default::default() };
+    let result = anonymize(code, "go", &config);
+    assert_eq!(result.anonymized_code, "func func_1() {}");
+    assert_eq!(result.name_mappings[0].original, "calculateRevenue");
+    assert_eq!(result.name_mappings[0].anonymized, "func_1");
+}
+
+#[test]
+fn redaction_keeps_the_code_valid() {
+    let code = "const DB_PASSWORD: &str = \"hunter2222\";";
+    let config = AnonymizeConfig { anonymize_names: false, ..Default::default() };
+    assert_eq!(anonymize(code, "rust", &config).anonymized_code, "const DB_PASSWORD: &str = \"REDACTED\";");
+}
+
+#[test]
+fn stripping_comments_does_not_shift_lines() {
+    let code = "/* a\n b */\nfn total() {}\n";
+    let config = AnonymizeConfig { strip_comments: true, anonymize_names: false, ..Default::default() };
+    let result = anonymize(code, "rust", &config);
+    assert_eq!(result.anonymized_code, "\n\nfn total() {}\n");
+    assert_eq!(result.ast_summary.unwrap().comments_stripped, 1);
+}

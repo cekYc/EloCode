@@ -1,8 +1,6 @@
-#![cfg(feature = "tree-sitter")]
-
 use crate::parser::languages::{SupportedLanguage, IdentifierInfo, AstSummary};
 use crate::rules::naming::NameCategory;
-use tree_sitter::{Parser, Language, Node, Tree};
+use tree_sitter::{Language, Parser, Tree};
 
 pub fn get_language(lang: SupportedLanguage) -> Option<Language> {
     match lang {
@@ -24,7 +22,7 @@ pub fn parse(source: &str, lang: SupportedLanguage) -> Option<Tree> {
     parser.parse(source, None)
 }
 
-pub fn analyze_tree(tree: &Tree, source: &str, _lang: SupportedLanguage) -> AstSummary {
+pub fn analyze_tree(tree: &Tree) -> AstSummary {
     let mut cursor = tree.walk();
     let mut functions = 0;
     let mut types = 0;
@@ -86,7 +84,7 @@ pub fn analyze_tree(tree: &Tree, source: &str, _lang: SupportedLanguage) -> AstS
     }
 }
 
-pub fn extract_identifiers(tree: &Tree, source: &str, _lang: SupportedLanguage) -> Vec<IdentifierInfo> {
+pub fn extract_identifiers(tree: &Tree, source: &str) -> Vec<IdentifierInfo> {
     let mut identifiers = Vec::new();
     let mut cursor = tree.walk();
     let mut reached_root = false;

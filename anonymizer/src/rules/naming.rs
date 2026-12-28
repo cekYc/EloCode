@@ -1,159 +1,150 @@
-use std::collections::HashMap;
+//! Renames identifiers to neutral names (`func_1`, `var_2`) while keeping the
+//! structure of the code readable.
 
-/// Generates anonymized names for identifiers to hide business logic
-/// while preserving code readability and structure
+use std::collections::{HashMap, HashSet};
+
 pub struct NameAnonymizer {
-    /// Maps original names to anonymized names
-    name_map: HashMap<String, String>,
-    /// Counter for generating unique names per category
+    /// Original name -> replacement, plus the category it was found as.
+    names: HashMap<String, (String, NameCategory)>,
     counters: HashMap<NameCategory, usize>,
-    /// Names that should NOT be anonymized (stdlib, builtins, etc.)
-    preserved_names: Vec<String>,
+    /// Language builtins and well-known library names that must stay readable.
+    preserved: HashSet<&'static str>,
+    /// Names already used in the source; generated names must not collide with them.
+    taken: HashSet<String>,
 }
 
-#[derive(Debug, Clone, Hash, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Hash, Eq, PartialEq)]
 pub enum NameCategory {
     Function,
     Variable,
     Type,
-    Constant,
-    Field,
     Package,
 }
 
 impl NameCategory {
-    fn prefix(&self) -> &str {
+    fn prefix(self) -> &'static str {
         match self {
             NameCategory::Function => "func",
             NameCategory::Variable => "var",
             NameCategory::Type => "Type",
-            NameCategory::Constant => "CONST",
-            NameCategory::Field => "field",
             NameCategory::Package => "pkg",
         }
     }
 }
 
-/// Mapping result showing what was anonymized
-#[derive(Debug, Clone, serde::Serialize)]
+/// One renamed identifier. Handing this back to whoever submitted the code lets
+/// them translate a reviewer's answer to their own names.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct NameMapping {
     pub original: String,
     pub anonymized: String,
-    pub category: String,
-    pub occurrences: usize,
 }
 
 impl NameAnonymizer {
-    pub fn new(language: &str) -> Self {
-        let preserved = get_preserved_names(language);
+    pub fn new(language: &str, source: &str) -> Self {
         Self {
-            name_map: HashMap::new(),
+            names: HashMap::new(),
             counters: HashMap::new(),
-            preserved_names: preserved,
+            preserved: preserved_names(language).iter().copied().collect(),
+            taken: words(source).filter(|w| w.is_name).map(|w| w.text.to_string()).collect(),
         }
     }
 
-    /// Get or create an anonymized name for the given identifier
+    /// Get or create the replacement for an identifier. Preserved names are
+    /// returned unchanged.
     pub fn anonymize(&mut self, name: &str, category: NameCategory) -> String {
-        // Don't anonymize preserved names (stdlib, keywords, builtins)
         if self.is_preserved(name) {
             return name.to_string();
         }
-
-        // Don't anonymize single-character names (i, j, k, x, y, etc.)
-        if name.len() <= 1 {
-            return name.to_string();
+        if let Some((replacement, _)) = self.names.get(name) {
+            return replacement.clone();
         }
 
-        // Don't anonymize names starting with underscore (convention for unused)
-        if name.starts_with('_') {
-            return name.to_string();
-        }
-
-        // Return existing mapping if available
-        if let Some(anon) = self.name_map.get(name) {
-            return anon.clone();
-        }
-
-        // Generate new anonymized name
-        let counter = self.counters.entry(category.clone()).or_insert(0);
-        *counter += 1;
-        let anon_name = format!("{}_{}", category.prefix(), counter);
-
-        self.name_map.insert(name.to_string(), anon_name.clone());
-        anon_name
+        let counter = self.counters.entry(category).or_insert(0);
+        let replacement = loop {
+            *counter += 1;
+            let candidate = format!("{}_{}", category.prefix(), counter);
+            if !self.taken.contains(&candidate) {
+                break candidate;
+            }
+        };
+        self.names.insert(name.to_string(), (replacement.clone(), category));
+        replacement
     }
 
-    /// Check if a name should be preserved (not anonymized)
     fn is_preserved(&self, name: &str) -> bool {
-        // Common patterns that should always be preserved
-        if is_common_name(name) {
-            return true;
-        }
-        self.preserved_names.iter().any(|p| p == name)
+        name.chars().count() <= 1   // i, x, T
+            || name.starts_with('_') // unused or dunder
+            || is_common_name(name)
+            || self.preserved.contains(name)
     }
 
-    /// Apply all name mappings to the source code
+    /// Number of distinct identifiers that were renamed.
+    pub fn renamed_count(&self) -> usize {
+        self.names.len()
+    }
+
+    /// Apply all renames in one pass over the source, so a replacement can never
+    /// be renamed again by a later rule.
     pub fn apply_to_source(&self, source: &str) -> String {
-        let mut result = source.to_string();
-
-        // Sort by original name length (longest first) to avoid partial replacements
-        let mut mappings: Vec<(&String, &String)> = self.name_map.iter().collect();
-        mappings.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
-
-        for (original, anonymized) in mappings {
-            // Use word-boundary-aware replacement
-            result = replace_whole_word(&result, original, anonymized);
+        let mut result = String::with_capacity(source.len());
+        for word in words(source) {
+            match self.names.get(word.text) {
+                Some((replacement, _)) if word.is_name => result.push_str(replacement),
+                _ => result.push_str(word.text),
+            }
         }
 
+        // Import paths are not single words, so they are matched with their quotes.
+        for (original, (replacement, category)) in &self.names {
+            if *category == NameCategory::Package && original.contains(['/', '.']) {
+                for quote in ['"', '\''] {
+                    result = result.replace(
+                        &format!("{quote}{original}{quote}"),
+                        &format!("{quote}{replacement}{quote}"),
+                    );
+                }
+            }
+        }
         result
     }
 
-    /// Get the mapping table for reporting
-    pub fn get_mappings(&self) -> Vec<NameMapping> {
-        self.name_map
+    /// All renames, ordered by replacement so the output is deterministic.
+    pub fn mappings(&self) -> Vec<NameMapping> {
+        let mut mappings: Vec<NameMapping> = self
+            .names
             .iter()
-            .map(|(orig, anon)| {
-                let category = self.counters.keys()
-                    .find(|_| true)
-                    .map(|c| format!("{:?}", c))
-                    .unwrap_or_else(|| "unknown".to_string());
-                NameMapping {
-                    original: orig.clone(),
-                    anonymized: anon.clone(),
-                    category,
-                    occurrences: 0,
-                }
+            .map(|(original, (anonymized, _))| NameMapping {
+                original: original.clone(),
+                anonymized: anonymized.clone(),
             })
-            .collect()
+            .collect();
+        mappings.sort_by(|a, b| a.anonymized.cmp(&b.anonymized));
+        mappings
     }
 }
 
-/// Replace only whole-word occurrences of `target` with `replacement`
-fn replace_whole_word(source: &str, target: &str, replacement: &str) -> String {
-    let mut result = String::with_capacity(source.len());
-    let mut remaining = source;
+struct Word<'a> {
+    text: &'a str,
+    /// False for the punctuation and whitespace between names.
+    is_name: bool,
+}
 
-    while let Some(pos) = remaining.find(target) {
-        // Check word boundaries
-        let before_ok = pos == 0 || !remaining.as_bytes()[pos - 1].is_ascii_alphanumeric()
-            && remaining.as_bytes()[pos - 1] != b'_';
-        let after_pos = pos + target.len();
-        let after_ok = after_pos >= remaining.len()
-            || !remaining.as_bytes()[after_pos].is_ascii_alphanumeric()
-                && remaining.as_bytes()[after_pos] != b'_';
+/// Split source into alternating runs of name characters and everything else.
+/// Works on characters, not bytes, so non-ASCII identifiers are handled.
+fn words(source: &str) -> impl Iterator<Item = Word<'_>> {
+    let mut rest = source;
+    std::iter::from_fn(move || {
+        let is_name = is_name_char(rest.chars().next()?);
+        let end = rest.find(|c| is_name_char(c) != is_name).unwrap_or(rest.len());
+        let (text, tail) = rest.split_at(end);
+        rest = tail;
+        Some(Word { text, is_name })
+    })
+}
 
-        if before_ok && after_ok {
-            result.push_str(&remaining[..pos]);
-            result.push_str(replacement);
-            remaining = &remaining[after_pos..];
-        } else {
-            result.push_str(&remaining[..pos + 1]);
-            remaining = &remaining[pos + 1..];
-        }
-    }
-    result.push_str(remaining);
-    result
+fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
 }
 
 /// Common names that should never be anonymized
@@ -195,12 +186,14 @@ fn is_common_name(name: &str) -> bool {
     )
 }
 
-/// Get language-specific names that should be preserved
-fn get_preserved_names(language: &str) -> Vec<String> {
-    let names: Vec<&str> = match language {
-        "go" => vec![
+/// Language-specific names that should be preserved.
+fn preserved_names(language: &str) -> &'static [&'static str] {
+    match language {
+        "go" => &[
             "fmt", "log", "os", "io", "net", "http", "json", "xml", "sql",
             "context", "sync", "atomic", "time", "math", "strings", "strconv",
+            "net/http", "net/url", "encoding/json", "encoding/xml", "database/sql",
+            "path/filepath", "sync/atomic", "math/rand", "os/exec", "os/signal",
             "errors", "reflect", "testing", "bufio", "bytes", "crypto",
             "Println", "Printf", "Sprintf", "Fprintf", "Errorf",
             "Marshal", "Unmarshal", "NewReader", "NewWriter",
@@ -209,7 +202,7 @@ fn get_preserved_names(language: &str) -> Vec<String> {
             "Add", "Done", "Wait", "Lock", "Unlock", "RLock", "RUnlock",
             "Goroutine", "Channel",
         ],
-        "rust" => vec![
+        "rust" => &[
             "std", "println", "eprintln", "format", "vec", "String", "str",
             "Option", "Result", "Ok", "Err", "Some", "None",
             "Box", "Rc", "Arc", "Mutex", "RwLock", "Cell", "RefCell",
@@ -219,7 +212,7 @@ fn get_preserved_names(language: &str) -> Vec<String> {
             "tokio", "async_trait", "serde", "actix",
             "unwrap", "expect", "map", "filter", "collect", "iter",
         ],
-        "python" => vec![
+        "python" => &[
             "print", "len", "range", "enumerate", "zip", "map", "filter",
             "list", "dict", "set", "tuple", "str", "int", "float", "bool",
             "True", "False", "None", "self", "cls", "__init__", "__main__",
@@ -227,7 +220,7 @@ fn get_preserved_names(language: &str) -> Vec<String> {
             "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
             "asyncio", "json", "os", "sys", "logging", "typing",
         ],
-        "c" | "c++" | "cpp" => vec![
+        "c" | "c++" | "cpp" => &[
             "printf", "scanf", "malloc", "free", "calloc", "realloc",
             "sizeof", "NULL", "nullptr", "void", "const", "static",
             "struct", "union", "enum", "typedef",
@@ -236,7 +229,7 @@ fn get_preserved_names(language: &str) -> Vec<String> {
             "begin", "end", "size", "push_back", "emplace_back",
             "template", "typename", "namespace", "class", "public", "private", "protected",
         ],
-        "javascript" | "typescript" => vec![
+        "javascript" | "typescript" => &[
             "console", "log", "error", "warn", "document", "window",
             "Promise", "async", "await", "setTimeout", "setInterval",
             "Array", "Object", "Map", "Set", "WeakMap", "WeakSet",
@@ -246,7 +239,7 @@ fn get_preserved_names(language: &str) -> Vec<String> {
             "React", "useState", "useEffect", "useCallback", "useMemo", "useRef",
             "props", "state", "render", "component", "Component",
         ],
-        "java" => vec![
+        "java" => &[
             "System", "out", "println", "String", "Integer", "Long", "Double",
             "Boolean", "List", "ArrayList", "Map", "HashMap", "Set", "HashSet",
             "Optional", "Stream", "Collectors",
@@ -254,10 +247,8 @@ fn get_preserved_names(language: &str) -> Vec<String> {
             "public", "private", "protected", "static", "final", "abstract",
             "throws", "Exception", "RuntimeException", "IOException",
         ],
-        _ => vec![],
-    };
-
-    names.iter().map(|s| s.to_string()).collect()
+        _ => &[],
+    }
 }
 
 #[cfg(test)]
@@ -265,38 +256,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_anonymize_function_names() {
-        let mut anon = NameAnonymizer::new("go");
-        let name1 = anon.anonymize("calculateRevenue", NameCategory::Function);
-        let name2 = anon.anonymize("processPayment", NameCategory::Function);
-
-        assert_eq!(name1, "func_1");
-        assert_eq!(name2, "func_2");
-
-        // Same name should return same mapping
-        let name1_again = anon.anonymize("calculateRevenue", NameCategory::Function);
-        assert_eq!(name1_again, "func_1");
+    fn names_are_stable_and_numbered_per_category() {
+        let mut anon = NameAnonymizer::new("go", "");
+        assert_eq!(anon.anonymize("calculateRevenue", NameCategory::Function), "func_1");
+        assert_eq!(anon.anonymize("processPayment", NameCategory::Function), "func_2");
+        assert_eq!(anon.anonymize("Order", NameCategory::Type), "Type_1");
+        assert_eq!(anon.anonymize("calculateRevenue", NameCategory::Function), "func_1");
+        assert_eq!(anon.renamed_count(), 3);
     }
 
     #[test]
-    fn test_preserve_stdlib() {
-        let mut anon = NameAnonymizer::new("go");
-        assert_eq!(anon.anonymize("fmt", NameCategory::Package), "fmt");
-        assert_eq!(anon.anonymize("Println", NameCategory::Function), "Println");
+    fn well_known_and_short_names_are_kept() {
+        let mut anon = NameAnonymizer::new("go", "");
+        for name in ["fmt", "Println", "net/http", "i", "x", "_unused"] {
+            assert_eq!(anon.anonymize(name, NameCategory::Variable), name);
+        }
     }
 
     #[test]
-    fn test_preserve_single_char() {
-        let mut anon = NameAnonymizer::new("go");
-        assert_eq!(anon.anonymize("i", NameCategory::Variable), "i");
-        assert_eq!(anon.anonymize("x", NameCategory::Variable), "x");
-    }
-
-    #[test]
-    fn test_whole_word_replacement() {
+    fn only_whole_words_are_replaced() {
         let source = "getUserById getUser getUserName";
-        let result = replace_whole_word(source, "getUser", "func_1");
-        // Should only replace exact "getUser", not substrings
-        assert!(result.contains("func_1"));
+        let mut anon = NameAnonymizer::new("go", source);
+        anon.anonymize("getUser", NameCategory::Function);
+        assert_eq!(anon.apply_to_source(source), "getUserById func_1 getUserName");
+    }
+
+    #[test]
+    fn non_ascii_names_do_not_panic() {
+        let source = "şifre xşifre ğşifre şifre";
+        let mut anon = NameAnonymizer::new("python", source);
+        anon.anonymize("şifre", NameCategory::Variable);
+        assert_eq!(anon.apply_to_source(source), "var_1 xşifre ğşifre var_1");
+    }
+
+    #[test]
+    fn generated_names_never_collide_with_existing_ones() {
+        let source = "var_1 = total";
+        let mut anon = NameAnonymizer::new("python", source);
+        anon.anonymize("total", NameCategory::Variable);
+        assert_eq!(anon.apply_to_source(source), "var_1 = var_2");
     }
 }

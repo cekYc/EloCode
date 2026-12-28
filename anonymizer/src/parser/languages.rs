@@ -1,9 +1,9 @@
 use regex::Regex;
 use lazy_static::lazy_static;
-use crate::rules::naming::{NameAnonymizer, NameCategory};
+use crate::rules::naming::NameCategory;
 
 /// Supported programming languages
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SupportedLanguage {
     Rust,
     Go,
@@ -16,7 +16,12 @@ pub enum SupportedLanguage {
 }
 
 impl SupportedLanguage {
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub const ALL: [Self; 8] = [
+        Self::Rust, Self::Go, Self::Python, Self::JavaScript,
+        Self::TypeScript, Self::C, Self::Cpp, Self::Java,
+    ];
+
+    pub fn from_name(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "rust" | "rs" => Some(Self::Rust),
             "go" | "golang" => Some(Self::Go),
@@ -30,7 +35,7 @@ impl SupportedLanguage {
         }
     }
 
-    pub fn name(&self) -> &str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Rust => "rust",
             Self::Go => "go",
@@ -127,99 +132,33 @@ lazy_static! {
         ("go",         Regex::new(r#"import\s+(?:[a-zA-Z0-9_]+\s+)?["']([^"']+)["']"#).unwrap()),
         ("rust",       Regex::new(r"use\s+(?:[^:]+::)*(\w+)").unwrap()),
     ];
-
-    // Comment patterns for stripping
-    static ref COMMENT_SINGLE: Regex = Regex::new(r"//[^\n]*").unwrap();
-    static ref COMMENT_HASH: Regex = Regex::new(r"#[^\n]*").unwrap();
-    static ref COMMENT_MULTI: Regex = Regex::new(r"/\*[\s\S]*?\*/").unwrap();
-    static ref COMMENT_PYTHON_DOC: Regex = Regex::new(r#"(?:"""[\s\S]*?"""|'''[\s\S]*?''')"#).unwrap();
 }
 
-/// Extract identifiers using regex patterns (language-aware)
+/// Extract declared identifiers using regex patterns (language-aware).
 pub fn extract_identifiers(source: &str, lang: SupportedLanguage) -> Vec<IdentifierInfo> {
+    let groups: [(&[(&str, Regex)], NameCategory); 5] = [
+        (&FUNC_PATTERNS, NameCategory::Function),
+        (&TYPE_PATTERNS, NameCategory::Type),
+        (&VAR_PATTERNS, NameCategory::Variable),
+        (&DECORATOR_PATTERNS, NameCategory::Function),
+        (&IMPORT_PATTERNS, NameCategory::Package),
+    ];
+
     let mut identifiers = Vec::new();
-    let lang_name = lang.name();
-
-    // Extract function names
-    for (pattern_lang, pattern) in FUNC_PATTERNS.iter() {
-        if matches_language(pattern_lang, lang_name) {
-            for cap in pattern.captures_iter(source) {
-                if let Some(m) = cap.get(1) {
-                    let line = source[..m.start()].matches('\n').count() + 1;
-                    identifiers.push(IdentifierInfo {
-                        name: m.as_str().to_string(),
-                        category: NameCategory::Function,
-                        line,
-                    });
-                }
+    for (patterns, category) in groups {
+        for (pattern_lang, pattern) in patterns {
+            if !matches_language(pattern_lang, lang.name()) {
+                continue;
+            }
+            for name in pattern.captures_iter(source).filter_map(|c| c.get(1)) {
+                identifiers.push(IdentifierInfo {
+                    name: name.as_str().to_string(),
+                    category,
+                    line: source[..name.start()].matches('\n').count() + 1,
+                });
             }
         }
     }
-
-    // Extract type names
-    for (pattern_lang, pattern) in TYPE_PATTERNS.iter() {
-        if matches_language(pattern_lang, lang_name) {
-            for cap in pattern.captures_iter(source) {
-                if let Some(m) = cap.get(1) {
-                    let line = source[..m.start()].matches('\n').count() + 1;
-                    identifiers.push(IdentifierInfo {
-                        name: m.as_str().to_string(),
-                        category: NameCategory::Type,
-                        line,
-                    });
-                }
-            }
-        }
-    }
-
-    // Extract variable names
-    for (pattern_lang, pattern) in VAR_PATTERNS.iter() {
-        if matches_language(pattern_lang, lang_name) {
-            for cap in pattern.captures_iter(source) {
-                if let Some(m) = cap.get(1) {
-                    let line = source[..m.start()].matches('\n').count() + 1;
-                    identifiers.push(IdentifierInfo {
-                        name: m.as_str().to_string(),
-                        category: NameCategory::Variable,
-                        line,
-                    });
-                }
-            }
-        }
-    }
-
-    // Extract decorator names
-    for (pattern_lang, pattern) in DECORATOR_PATTERNS.iter() {
-        if matches_language(pattern_lang, lang_name) {
-            for cap in pattern.captures_iter(source) {
-                if let Some(m) = cap.get(1) {
-                    let line = source[..m.start()].matches('\n').count() + 1;
-                    identifiers.push(IdentifierInfo {
-                        name: m.as_str().to_string(),
-                        category: NameCategory::Function,
-                        line,
-                    });
-                }
-            }
-        }
-    }
-
-    // Extract import names (treat as variables or types for simplicity)
-    for (pattern_lang, pattern) in IMPORT_PATTERNS.iter() {
-        if matches_language(pattern_lang, lang_name) {
-            for cap in pattern.captures_iter(source) {
-                if let Some(m) = cap.get(1) {
-                    let line = source[..m.start()].matches('\n').count() + 1;
-                    identifiers.push(IdentifierInfo {
-                        name: m.as_str().to_string(),
-                        category: NameCategory::Package,
-                        line,
-                    });
-                }
-            }
-        }
-    }
-
     identifiers
 }
 
@@ -229,61 +168,86 @@ fn matches_language(pattern_lang: &str, source_lang: &str) -> bool {
         || (pattern_lang == "javascript" && source_lang == "typescript")
 }
 
-/// Strip comments from source code
+/// Strip comments, returning the new source and how many were removed.
+///
+/// String literals are skipped, so `"https://..."` is not mistaken for a comment,
+/// and line breaks inside comments are kept so line numbers stay the same.
 pub fn strip_comments(source: &str, lang: SupportedLanguage) -> (String, usize) {
-    let mut result = source.to_string();
+    let mut result = String::with_capacity(source.len());
     let mut count = 0;
+    let mut rest = source;
 
-    // Multi-line comments (all C-family languages)
-    for m in COMMENT_MULTI.find_iter(&result.clone()) {
-        count += 1;
-        let _ = m; // counting
-    }
-    result = COMMENT_MULTI.replace_all(&result, "").to_string();
+    while let Some(c) = rest.chars().next() {
+        let comment_len = if lang == SupportedLanguage::Python {
+            python_comment_len(rest, &result)
+        } else {
+            c_style_comment_len(rest)
+        };
+        if let Some(len) = comment_len {
+            count += 1;
+            result.extend(rest[..len].chars().filter(|&c| c == '\n'));
+            rest = &rest[len..];
+            continue;
+        }
 
-    // Python docstrings
-    if matches!(lang, SupportedLanguage::Python) {
-        for m in COMMENT_PYTHON_DOC.find_iter(&result.clone()) {
-            count += 1;
-            let _ = m;
-        }
-        result = COMMENT_PYTHON_DOC.replace_all(&result, "").to_string();
-    }
-
-    // Single-line comments
-    if matches!(lang, SupportedLanguage::Python) {
-        for m in COMMENT_HASH.find_iter(&result.clone()) {
-            count += 1;
-            let _ = m;
-        }
-        result = COMMENT_HASH.replace_all(&result, "").to_string();
-    } else {
-        for m in COMMENT_SINGLE.find_iter(&result.clone()) {
-            count += 1;
-            let _ = m;
-        }
-        result = COMMENT_SINGLE.replace_all(&result, "").to_string();
+        let len = string_literal_len(rest, lang).unwrap_or(c.len_utf8());
+        result.push_str(&rest[..len]);
+        rest = &rest[len..];
     }
 
     (result, count)
 }
 
-/// Perform regex-based identifier anonymization
-pub fn anonymize_identifiers(
-    source: &str,
-    lang: SupportedLanguage,
-    anonymizer: &mut NameAnonymizer,
-) -> (String, Vec<IdentifierInfo>) {
-    let identifiers = extract_identifiers(source, lang);
+const TRIPLE_QUOTES: [&str; 2] = ["\"\"\"", "'''"];
 
-    // Register all identifiers
-    for ident in &identifiers {
-        anonymizer.anonymize(&ident.name, ident.category.clone());
+fn c_style_comment_len(rest: &str) -> Option<usize> {
+    if rest.starts_with("//") {
+        Some(rest.find('\n').unwrap_or(rest.len()))
+    } else if rest.starts_with("/*") {
+        Some(rest[2..].find("*/").map_or(rest.len(), |end| end + 4))
+    } else {
+        None
+    }
+}
+
+/// `#` comments, plus docstrings: triple-quoted strings that start their own line.
+fn python_comment_len(rest: &str, before: &str) -> Option<usize> {
+    if rest.starts_with('#') {
+        return Some(rest.find('\n').unwrap_or(rest.len()));
+    }
+    let line = before.rsplit('\n').next().unwrap_or("");
+    if !line.trim().is_empty() {
+        return None; // a value being assigned, not a docstring
+    }
+    triple_quoted_len(rest)
+}
+
+fn triple_quoted_len(rest: &str) -> Option<usize> {
+    let quote = TRIPLE_QUOTES.into_iter().find(|q| rest.starts_with(q))?;
+    Some(rest[3..].find(quote).map_or(rest.len(), |end| end + 6))
+}
+
+/// Length of the string literal at the start of `rest`, if there is one.
+fn string_literal_len(rest: &str, lang: SupportedLanguage) -> Option<usize> {
+    let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\'' | '`'))?;
+    if lang == SupportedLanguage::Python {
+        if let Some(len) = triple_quoted_len(rest) {
+            return Some(len);
+        }
     }
 
-    // Apply name replacements
-    let anonymized = anonymizer.apply_to_source(source);
-    (anonymized, identifiers)
+    let mut escaped = false;
+    for (i, c) in rest.char_indices().skip(1) {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            // An unclosed quote is not a string: a Rust lifetime, an apostrophe.
+            '\n' if quote != '`' => return None,
+            _ if c == quote => return Some(i + c.len_utf8()),
+            _ => {}
+        }
+    }
+    None
 }
 
 pub fn analyze(source: &str, lang: SupportedLanguage) -> AstSummary {
@@ -385,18 +349,32 @@ enum TransactionStatus {
     }
 
     #[test]
-    fn test_strip_comments() {
-        let code = r#"
-// This is a secret comment about our architecture
-fn main() {
-    let x = 42; // inline secret
-    /* multi-line
-       secret comment */
-}
-"#;
+    fn strips_comments_but_keeps_line_numbers() {
+        let code = "// secret comment\nfn main() {\n    let x = 42; // inline secret\n    /* multi\n       line */\n}\n";
         let (stripped, count) = strip_comments(code, SupportedLanguage::Rust);
-        assert!(count >= 3);
-        assert!(!stripped.contains("secret comment"));
-        assert!(stripped.contains("fn main()"));
+        assert_eq!(count, 3);
+        assert_eq!(stripped, "\nfn main() {\n    let x = 42; \n    \n\n}\n");
+        assert_eq!(stripped.lines().count(), code.lines().count());
+    }
+
+    #[test]
+    fn comment_markers_inside_strings_are_kept() {
+        for (code, lang) in [
+            (r#"u := "https://acme.dev/x""#, SupportedLanguage::Go),
+            (r#"let c = '"'; let u = "a//b";"#, SupportedLanguage::Rust),
+            ("fn f<'a>(x: &'a str) {}", SupportedLanguage::Rust),
+            ("color = '#ff0000'", SupportedLanguage::Python),
+            (r##"sql = """select 1 # not a comment""""##, SupportedLanguage::Python),
+        ] {
+            assert_eq!(strip_comments(code, lang), (code.to_string(), 0), "{code}");
+        }
+    }
+
+    #[test]
+    fn strips_python_comments_and_docstrings() {
+        let code = "def f():\n    \"\"\"internal\n    notes\"\"\"\n    return 1  # why\n";
+        let (stripped, count) = strip_comments(code, SupportedLanguage::Python);
+        assert_eq!(count, 2);
+        assert_eq!(stripped, "def f():\n    \n\n    return 1  \n");
     }
 }
