@@ -1,5 +1,5 @@
 # ---- Build Stage ----
-FROM rust:1.90-alpine AS builder
+FROM rust:1.99-alpine AS builder
 
 RUN apk add --no-cache musl-dev gcc
 
@@ -22,7 +22,7 @@ RUN touch src/main.rs src/lib.rs
 RUN cargo build --release
 
 # ---- Runtime Stage ----
-FROM alpine:3.19
+FROM alpine:3.23
 
 RUN apk --no-cache add ca-certificates
 
