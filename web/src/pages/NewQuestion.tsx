@@ -1,18 +1,22 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Code } from '../components/Code';
+import NameChoices from '../components/NameChoices';
 import { Empty, ErrorNotice, Loading, PageHeader } from '../components/States';
 import { useAuth } from '../hooks/useAuth';
 import { api, errorMessage } from '../lib/api';
 import { number, plural } from '../lib/format';
 import { LANGUAGES, languageName } from '../lib/languages';
-import type { AnonymizeResult } from '../lib/types';
+import type { AnonymizeResult, NameChoices as Choices } from '../lib/types';
+
+const OPTIONS = { anonymize_names: true, redact_secrets: true, strip_comments: false };
 
 export default function NewQuestion() {
   const { user, loading, refresh } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ title: '', description: '', code: '', language: 'go', tags: '', bounty: '' });
-  const [preview, setPreview] = useState<{ code: string; result: AnonymizeResult } | null>(null);
+  const [choices, setChoices] = useState<Choices>({ keep: [], hide: [] });
+  const [preview, setPreview] = useState<{ code: string; language: string; result: AnonymizeResult } | null>(null);
   const [busy, setBusy] = useState<'' | 'preview' | 'submit'>('');
   const [error, setError] = useState('');
 
@@ -47,16 +51,26 @@ export default function NewQuestion() {
     }
   };
 
-  const showPreview = () => run('preview', async () => {
-    const options = { anonymize_names: true, redact_secrets: true, strip_comments: false };
-    setPreview({ code: form.code, result: await api.anonymize(form.code, form.language, options) });
+  const { code, language } = form;
+  const previewed = preview?.code === code && preview.language === language;
+
+  const showPreview = (names: Choices) => run('preview', async () => {
+    setPreview({ code, language, result: await api.anonymize(code, language, OPTIONS, names) });
+    setChoices(names);
   });
 
+  // Nothing is posted before its author has seen what others will see.
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (!previewed) {
+      void showPreview(choices);
+      return;
+    }
     void run('submit', async () => {
       const question = await api.createQuestion({
         ...form,
+        keepNames: choices.keep,
+        hideNames: choices.hide,
         tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
         bounty: Number(form.bounty) || 0,
       });
@@ -102,10 +116,10 @@ export default function NewQuestion() {
           </label>
           <ErrorNotice message={error} />
           <div className="row">
-            <button className="button primary" disabled={!!busy}>{busy === 'submit' ? 'Posting…' : 'Post question'}</button>
-            <button type="button" className="button" disabled={!!busy || !form.code.trim()} onClick={() => void showPreview()}>
-              {busy === 'preview' ? 'Masking…' : 'Preview masked code'}
+            <button className="button primary" disabled={!!busy}>
+              {busy === 'submit' ? 'Posting…' : busy === 'preview' ? 'Masking…' : previewed ? 'Post question' : 'Check what others will see'}
             </button>
+            {preview && !previewed && !busy && <span className="muted small">The code changed since the preview.</span>}
           </div>
         </form>
 
@@ -119,9 +133,9 @@ export default function NewQuestion() {
             )}
           </div>
           {preview
-            ? <Code code={preview.result.anonymized_code} language={form.language} compareWith={preview.code} />
-            : <div className="empty"><p>Add your code, then preview it here before posting.</p></div>}
-          {preview && preview.code !== form.code && <p className="notice small">You changed the code since this preview.</p>}
+            ? <Code code={preview.result.anonymized_code} language={preview.language} compareWith={preview.code} />
+            : <div className="empty"><p>The masked code appears here before anything is posted.</p></div>}
+          {preview && previewed && <NameChoices result={preview.result} choices={choices} onChange={(names) => void showPreview(names)} />}
         </section>
       </div>
     </div>

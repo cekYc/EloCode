@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Code, CopyButton } from '../components/Code';
+import NameChoices from '../components/NameChoices';
 import { ErrorNotice, PageHeader } from '../components/States';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/format';
 import { LANGUAGES, languageName } from '../lib/languages';
 import { SAMPLES } from '../lib/samples';
-import type { AnonymizeOptions, AnonymizeResult } from '../lib/types';
+import type { AnonymizeOptions, AnonymizeResult, NameChoices as Choices } from '../lib/types';
 
 const OPTIONS: { key: keyof AnonymizeOptions; label: string }[] = [
   { key: 'redact_secrets', label: 'Redact secrets' },
@@ -18,6 +19,7 @@ export default function Anonymizer() {
   const [code, setCode] = useState(SAMPLES.go);
   const [options, setOptions] = useState<AnonymizeOptions>({ redact_secrets: true, anonymize_names: true, strip_comments: false });
   const [output, setOutput] = useState<{ source: string; language: string; result: AnonymizeResult } | null>(null);
+  const [choices, setChoices] = useState<Choices>({ keep: [], hide: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,11 +29,12 @@ export default function Anonymizer() {
     if (!code.trim() || Object.values(SAMPLES).includes(code)) setCode(SAMPLES[next] ?? '');
   };
 
-  const mask = async () => {
+  const mask = async (names: Choices) => {
     setBusy(true);
     setError('');
     try {
-      setOutput({ source: code, language, result: await api.anonymize(code, language, options) });
+      setOutput({ source: code, language, result: await api.anonymize(code, language, options, names) });
+      setChoices(names);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -53,7 +56,7 @@ export default function Anonymizer() {
             <input type="checkbox" checked={options[key]} onChange={(e) => setOptions({ ...options, [key]: e.target.checked })} /> {label}
           </label>
         ))}
-        <button className="button primary push" onClick={() => void mask()} disabled={busy || !code.trim()}>{busy ? 'Masking…' : 'Mask code'}</button>
+        <button className="button primary push" onClick={() => void mask(choices)} disabled={busy || !code.trim()}>{busy ? 'Masking…' : 'Mask code'}</button>
       </div>
       <ErrorNotice message={error} />
 
@@ -76,6 +79,7 @@ export default function Anonymizer() {
           {output && result
             ? <Code code={result.anonymized_code} language={output.language} compareWith={output.source} />
             : <div className="empty"><p>The masked version appears here. Changed lines are highlighted.</p></div>}
+          {result && options.anonymize_names && <NameChoices result={result} choices={choices} onChange={(names) => void mask(names)} />}
         </section>
       </div>
       {result && result.secret_categories.length > 0 && (

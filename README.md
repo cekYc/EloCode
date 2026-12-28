@@ -44,7 +44,10 @@ graph TD
 
 ## 🌟 What It Does
 
-* **Anonymizer (Rust).** Redacts keys, tokens, passwords, connection strings, private keys and addresses, and renames the functions, types and variables you declare. Works for Go, Rust, Python, JavaScript, TypeScript, C, C++ and Java. Only the secret value is replaced, so quotes and operators stay valid. Loopback and `example.com` addresses are kept; credentials are always redacted, also in tests.
+* **Anonymizer (Rust).** Works for Go, Rust, Python, JavaScript, TypeScript, C, C++ and Java.
+  * *Secrets:* redacts keys, tokens, passwords, connection strings, private keys and addresses. Only the secret value is replaced, so quotes and operators stay valid. Loopback and `example.com` addresses are kept; credentials are always redacted, also in tests.
+  * *Names:* reads the syntax tree and masks every name that does not come from the language or a known library: functions, parameters, fields, types, your own packages and import paths, and names from your other files. The same names are replaced in strings, comments, JSON keys, the title and the description. Masked code normally still compiles and runs.
+  * *Your choice:* names that could be yours or a library's stay readable and are listed. Hide or show any name with a click, or with `--hide` and `--keep` in the CLI.
 * **Matchmaking.** Ratings are kept per language. An open question goes to the best fitting expert who is online, and back in line if they leave.
 * **Shared editor.** Everyone looking at a question can edit the masked code together and see who is there.
 * **Running code (off by default).** Runs a snippet with time and output limits and redacts its output. See the warning below.
@@ -53,7 +56,8 @@ graph TD
 
 ### Known limits
 
-* Masking matches declarations with regular expressions. Function parameters, struct fields and names from other files keep their names, and imported packages may be renamed. **Always check the preview before you post.**
+* Methods and fields of values whose type is not visible in the code cannot be told apart from library ones. They are listed in the preview, not hidden. Ordinary words in strings and comments stay as they are. **Read the preview before you post.**
+* Libraries are recognised from word lists in `anonymizer/src/names/known`. An unknown one is masked like your own code; keep it readable with a click or `--keep`.
 * Submitted programs run as the user that started the server, **without a container**. Keep `SANDBOX_ENABLED` off on any server that strangers can sign up to.
 * The season reset and the super pool multiplier exist as functions (`internal/matchmaker`) but nothing calls them yet. Redis Streams are written to, not read.
 

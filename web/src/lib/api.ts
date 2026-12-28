@@ -1,5 +1,5 @@
 import type {
-  AnonymizeOptions, AnonymizeResult, Answer, ExecutionResult, LeaderboardEntry,
+  AnonymizeOptions, AnonymizeResult, Answer, ExecutionResult, LeaderboardEntry, NameChoices,
   Question, QuestionPage, QueueStatus, Stats, User, VoteResult,
 } from './types';
 
@@ -62,8 +62,10 @@ export const api = {
     return request<QuestionPage>(`/questions?${query}`);
   },
   getQuestion: (id: string) => request<Question>(`/questions/${id}`),
-  createQuestion: (data: { title: string; description: string; code: string; language: string; tags: string[]; bounty: number }) =>
-    post<Question>('/questions', data),
+  createQuestion: (data: {
+    title: string; description: string; code: string; language: string; tags: string[]; bounty: number;
+    keepNames: string[]; hideNames: string[];
+  }) => post<Question>('/questions', data),
 
   createAnswer: (questionId: string, data: { code: string; explanation: string }) =>
     post<Answer>(`/questions/${questionId}/answers`, data),
@@ -74,8 +76,8 @@ export const api = {
     request<LeaderboardEntry[]>(`/leaderboard?language=${encodeURIComponent(language || 'global')}`),
   getStats: () => request<Stats>('/stats'),
 
-  anonymize: (code: string, language: string, options: AnonymizeOptions) =>
-    post<AnonymizeResult>('/anonymize', { code, language, ...options }),
+  anonymize: (code: string, language: string, options: AnonymizeOptions, { keep, hide }: NameChoices) =>
+    post<AnonymizeResult>('/anonymize', { code, language, ...options, include_mappings: true, keep_names: keep, hide_names: hide }),
 
   getQueueStatus: () => request<QueueStatus>('/queue/status'),
   joinExpertPool: (languages: string[]) => post('/queue/join', { languages }),

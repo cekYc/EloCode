@@ -56,12 +56,29 @@
 
 /* --- Two equal panes: anonymizer, new question --- */
 .panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
-.panes .code, .panes .panel > textarea.code-input { height: 560px; max-height: none; }
+.panes .code { max-height: 560px; }
+.panes .panel > textarea.code-input { height: 560px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 860px) {
   .panes { grid-template-columns: minmax(0, 1fr); }
-  .panes .code, .panes .panel > textarea.code-input { height: 380px; }
+  .panes .code { max-height: 380px; }
+  .panes .panel > textarea.code-input { height: 380px; }
 }
+
+.name-choices { display: grid; gap: 20px; padding: 20px; border-top: 1px solid var(--border); }
+.name-choices h3 + p { margin: 2px 0 10px; }
+.name-choices .input { flex: 1; min-width: 180px; }
+.name-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--surface-raised); font: 400 0.8125rem var(--mono); font-variant-ligatures: none;
+  overflow-wrap: anywhere; text-align: left;
+}
+.name-chip svg { flex: none; color: var(--text-muted); }
+.name-chip:hover { border-color: var(--border-strong); }
+.name-chip.warning { border-color: transparent; background: var(--warning-soft); color: var(--warning); }
+.name-chip.warning svg { color: inherit; }
+.name-chip.warning:hover { border-color: currentColor; }
+.chips.scroll { max-height: 176px; overflow-y: auto; }
 
 /* --- Numbers with labels: profile, queue --- */
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 20px 24px; }

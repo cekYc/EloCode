@@ -22,7 +22,7 @@ const MASKED = `func func_1(id int) error {
     if err != nil {
         return err
     }
-    return sendRefund(conn, var_2, id)
+    return func_2(conn, var_2, id)
 }`;
 
 export default function Landing() {

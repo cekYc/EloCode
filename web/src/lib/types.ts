@@ -92,11 +92,19 @@ export interface AnonymizeOptions {
   strip_comments: boolean;
 }
 
+/** Corrections to what is masked. */
+export interface NameChoices {
+  keep: string[]; // names or import paths that stay readable
+  hide: string[]; // names or words that are always masked
+}
+
 export interface AnonymizeResult {
   anonymized_code: string;
   secrets_redacted: number;
   secret_categories: string[];
   identifiers_anonymized: number;
+  visible_names: string[]; // possibly your own, but left readable
+  name_mappings?: { original: string; anonymized: string }[];
 }
 
 export interface ExecutionResult {

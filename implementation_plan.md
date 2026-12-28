@@ -40,12 +40,18 @@ Faz 1-4 çalışıyor, Faz 5'te baştan sona gözden geçirildi ve düzeltildi. 
 - [x] **Arayüz:** Açık/koyu tema, renkli ve satır numaralı kod, telefon düzeni, tek dil (İngilizce), hata mesajları.
 - [x] Backend ve CLI için ilk testler.
 
+### ✅ Faz 6: Güçlü maskeleme (Tamamlandı)
+- [x] Düzenli ifadeler yerine 8 dilin gerçek sözdizimi ağacı (tree-sitter) okunuyor.
+- [x] Parametreler, alanlar, enum değerleri, kendi paketlerin, import yolları ve başka dosyalardan gelen adlar da maskeleniyor. Kütüphane adları okunur kalıyor.
+- [x] Aynı adlar metinlerde, yorumlarda, JSON anahtarlarında, başlıkta ve açıklamada da değişiyor.
+- [x] Kime ait olduğu anlaşılamayan adlar önizlemede listeleniyor. Tek tıkla ya da CLI'da `--hide` / `--keep` ile gizlenip gösterilebiliyor. Önizleme görülmeden soru gönderilemiyor.
+- [x] Çok derin ya da bozuk kod servisi çökertemiyor; okunamayan kod paylaşılmıyor.
+
 ---
 
 ## 🧭 Sıradaki adım: yayına hazırlık
-1. **Daha iyi maskeleme:** Fonksiyon parametreleri, struct alanları ve başka dosyalardan gelen adlar henüz maskelenmiyor. Tree-sitter derleniyor ama bütün adları değiştirdiği için kapalı: yalnızca kullanıcının tanımladığı adları değiştirecek hale getirilmeli.
-2. **Konteynerli sandbox:** Kod şu an sunucunun kullanıcısıyla çalışıyor. Ağ erişimi olmayan, bellek sınırlı konteynerlere taşınmadan yabancılara açılmamalı. Denemek için Docker gerekiyor.
-3. **CI ve dağıtım:** Testleri her push'ta çalıştırmak, giriş denemelerine hız sınırı koymak, HTTPS ve veritabanı yedekleri.
-4. **AI kod hakemi:** Hangi sağlayıcının kullanılacağı ve maskeli kodun dışarı gönderilip gönderilemeyeceği önce karara bağlanmalı.
+1. **Konteynerli sandbox:** Kod şu an sunucunun kullanıcısıyla çalışıyor. Ağ erişimi olmayan, bellek sınırlı konteynerlere taşınmadan yabancılara açılmamalı. Denemek için Docker gerekiyor.
+2. **CI ve dağıtım:** Testleri her push'ta çalıştırmak, giriş denemelerine hız sınırı koymak, HTTPS ve veritabanı yedekleri.
+3. **AI kod hakemi:** Hangi sağlayıcının kullanılacağı ve maskeli kodun dışarı gönderilip gönderilemeyeceği önce karara bağlanmalı.
 
 Ayrıca karar bekleyenler: sezon sıfırlaması ne zaman çalışacak, süper havuz çarpanı (1.5x) hangi jetonlardan karşılanacak (yoktan jeton üretirse iki hesap arasında sınırsız kazanç sağlar), `LICENSE` dosyası eklenecek mi.
