@@ -1,7 +1,7 @@
 # ---- Build Stage ----
 FROM rust:1.90-alpine AS builder
 
-RUN apk add --no-cache musl-dev
+RUN apk add --no-cache musl-dev gcc
 
 WORKDIR /app
 

@@ -1,0 +1,38 @@
+modules:
+std core alloc proc_macro test
+tokio serde serde_json serde_yaml toml anyhow thiserror actix_web actix_rt actix_cors axum hyper reqwest tower tower_http
+warp rocket futures futures_util async_trait async_std smol rayon crossbeam parking_lot dashmap regex lazy_static
+once_cell log env_logger tracing tracing_subscriber chrono time uuid rand sqlx diesel sea_orm redis mongodb postgres
+rusqlite clap structopt bytes base64 hex sha2 md5 hmac jsonwebtoken argon2 bcrypt itertools num num_traits ndarray nalgebra
+syn quote proc_macro2 bincode prost tonic libc nix winapi windows wasm_bindgen web_sys js_sys criterion proptest
+mockall tempfile url http bitflags indexmap smallvec either derive_more tree_sitter image rustls openssl
+names:
+derive cfg cfg_attr inline allow warn deny forbid must_use repr doc feature macro_use macro_export ignore should_panic
+non_exhaustive clippy rename rename_all skip tag untagged flatten camelCase snake_case target_os
+bool char str u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f32 f64 self Self super crate main
+Option Some None Result Ok Err String Vec Box Rc Arc Weak Cell RefCell Mutex RwLock MutexGuard Cow Pin PhantomData
+HashMap HashSet BTreeMap BTreeSet VecDeque BinaryHeap LinkedList Entry Ordering Duration Instant SystemTime Path PathBuf
+File BufReader BufWriter Read Write Seek BufRead Stdin Stdout Command Child TcpListener TcpStream UdpSocket SocketAddr
+IpAddr Ipv4Addr Ipv6Addr Thread JoinHandle AtomicBool AtomicUsize AtomicU64 AtomicI64 Condvar Barrier Once OnceLock
+LazyLock Range Error Utf8Error ParseIntError ParseFloatError
+Clone Copy Debug Default Display Drop Eq PartialEq Ord PartialOrd Hash Hasher Iterator IntoIterator DoubleEndedIterator
+ExactSizeIterator FromIterator Extend From Into TryFrom TryInto AsRef AsMut ToOwned ToString FromStr Borrow Deref DerefMut
+Index IndexMut Add Sub Mul Div Rem Neg Not AddAssign Fn FnMut FnOnce Future Poll Context Waker Send Sync Sized Unpin Any
+Serialize Deserialize Serializer Deserializer Parser Subcommand Args
+Item Output Target Err Key Value
+println print eprintln eprint format write writeln vec panic assert assert_eq assert_ne debug_assert todo unimplemented
+unreachable matches include_str include_bytes env concat stringify line file dbg macro_rules select join try_join
+info warn error debug trace json query query_as
+new default from into try_from try_into clone to_string to_owned to_vec as_str as_ref as_mut as_slice as_bytes borrow
+borrow_mut lock read write unwrap expect unwrap_or unwrap_or_else unwrap_or_default ok err ok_or ok_or_else map map_err
+and_then or_else is_some is_none is_ok is_err is_empty len iter iter_mut into_iter next collect filter filter_map flat_map
+flatten fold sum product count min max min_by max_by any all find position enumerate zip chain take skip take_while
+skip_while rev cloned copied chunks windows sort sort_by sort_by_key sort_unstable dedup retain drain extend push pop
+push_str push_back push_front pop_front pop_back insert remove get get_mut entry or_insert or_insert_with or_default
+contains contains_key keys values values_mut first last split split_at splitn split_whitespace lines chars bytes trim
+trim_start trim_end parse replace starts_with ends_with to_lowercase to_uppercase with_capacity capacity reserve clear
+truncate swap append concat join send recv try_recv spawn await block_on sleep now elapsed as_secs as_millis from_secs
+from_millis drop deref fmt eq cmp partial_cmp hash next_back poll write_str write_fmt source load store fetch_add
+fetch_sub compare_exchange downgrade upgrade strong_count ptr_eq leak pin wrapping_add checked_add saturating_sub abs pow
+sqrt floor ceil round powi powf display exists is_file is_dir read_to_string read_to_end read_line write_all flush open
+create

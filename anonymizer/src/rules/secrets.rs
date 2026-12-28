@@ -6,8 +6,8 @@
 //! named `v`; a rule without that group redacts its whole match.
 
 use crate::rules::context::is_harmless;
-use lazy_static::lazy_static;
 use regex::Regex;
+use std::sync::LazyLock;
 
 /// Categories of sensitive data that the anonymizer detects and redacts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,85 +92,83 @@ fn rule(category: SecretCategory, pattern: &str, replacement: &'static str) -> S
     }
 }
 
-lazy_static! {
-    /// Ordered from most to least specific: the first rule to claim a span wins.
-    static ref SECRET_RULES: Vec<SecretRule> = {
-        use SecretCategory::*;
-        vec![
-            rule(PrivateKey,
-                r"-----BEGIN\s+(?:[A-Z]+\s+)*PRIVATE\s+KEY-----[\s\S]*?-----END\s+(?:[A-Z]+\s+)*PRIVATE\s+KEY-----",
-                "REDACTED_PRIVATE_KEY"),
+/// Ordered from most to least specific: the first rule to claim a span wins.
+static SECRET_RULES: LazyLock<Vec<SecretRule>> = LazyLock::new(|| {
+    use SecretCategory::*;
+    vec![
+        rule(PrivateKey,
+            r"-----BEGIN\s+(?:[A-Z]+\s+)*PRIVATE\s+KEY-----[\s\S]*?-----END\s+(?:[A-Z]+\s+)*PRIVATE\s+KEY-----",
+            "REDACTED_PRIVATE_KEY"),
 
-            // Connection strings
-            rule(ConnectionString,
-                r#"(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver)://[^\s"'`]+"#,
-                "driver://user:pass@host:port/db"),
-            rule(ConnectionString,
-                r#"(?i)(?:Data\s*Source|Server)\s*=\s*[^;"'`]+;\s*(?:Initial\s*Catalog|Database)\s*=\s*[^"'`\n]+"#,
-                "Data Source=HOST;Initial Catalog=DB;User ID=USER;Password=PASS"),
-            rule(ConnectionString,
-                r#"(?i)\b(?:jdbc|odbc):[^\s"'`]+"#,
-                "jdbc:driver://host:port/db"),
-            rule(AzureConnectionString,
-                r#"(?i)DefaultEndpointsProtocol=https?;AccountName=[^;]+;AccountKey=[^;"'`\s]+"#,
-                "DefaultEndpointsProtocol=https;AccountName=REDACTED;AccountKey=REDACTED"),
+        // Connection strings
+        rule(ConnectionString,
+            r#"(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver)://[^\s"'`]+"#,
+            "driver://user:pass@host:port/db"),
+        rule(ConnectionString,
+            r#"(?i)(?:Data\s*Source|Server)\s*=\s*[^;"'`]+;\s*(?:Initial\s*Catalog|Database)\s*=\s*[^"'`\n]+"#,
+            "Data Source=HOST;Initial Catalog=DB;User ID=USER;Password=PASS"),
+        rule(ConnectionString,
+            r#"(?i)\b(?:jdbc|odbc):[^\s"'`]+"#,
+            "jdbc:driver://host:port/db"),
+        rule(AzureConnectionString,
+            r#"(?i)DefaultEndpointsProtocol=https?;AccountName=[^;]+;AccountKey=[^;"'`\s]+"#,
+            "DefaultEndpointsProtocol=https;AccountName=REDACTED;AccountKey=REDACTED"),
 
-            // Provider tokens with a recognisable shape
-            rule(JwtToken,
-                r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",
-                "REDACTED_JWT_TOKEN"),
-            rule(ApiKey, r"\b[sr]k[-_](?:live|test)[-_][A-Za-z0-9]{16,}", "sk_test_REDACTED_STRIPE_KEY"),
-            rule(ApiKey, r"\bsk-[A-Za-z0-9_\-]{20,}", "REDACTED_API_KEY"),
-            rule(ApiKey, r"\bgh[pousr]_[A-Za-z0-9]{36,}", "ghp_REDACTED_GITHUB_TOKEN"),
-            rule(ApiKey, r"\bgithub_pat_[A-Za-z0-9_]{20,}", "ghp_REDACTED_GITHUB_TOKEN"),
-            rule(AwsCredential, r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "AKIA_REDACTED_AWS_KEY"),
-            rule(GoogleCloudKey, r"AIza[0-9A-Za-z\-_]{35}", "REDACTED_GCP_KEY"),
-            rule(GoogleCloudKey, r"ya29\.[0-9A-Za-z\-_]+", "REDACTED_GCP_OAUTH"),
-            rule(SlackToken, r"xox[abeoprs]-[0-9A-Za-z-]+", "REDACTED_SLACK_TOKEN"),
-            rule(DockerRegistryAuth,
-                r#"(?i)\\?"auth\\?"\s*:\s*\\?"(?P<v>[^"\\]+)\\?""#,
-                "REDACTED"),
+        // Provider tokens with a recognisable shape
+        rule(JwtToken,
+            r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",
+            "REDACTED_JWT_TOKEN"),
+        rule(ApiKey, r"\b[sr]k[-_](?:live|test)[-_][A-Za-z0-9]{16,}", "sk_test_REDACTED_STRIPE_KEY"),
+        rule(ApiKey, r"\bsk-[A-Za-z0-9_\-]{20,}", "REDACTED_API_KEY"),
+        rule(ApiKey, r"\bgh[pousr]_[A-Za-z0-9]{36,}", "ghp_REDACTED_GITHUB_TOKEN"),
+        rule(ApiKey, r"\bgithub_pat_[A-Za-z0-9_]{20,}", "ghp_REDACTED_GITHUB_TOKEN"),
+        rule(AwsCredential, r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "AKIA_REDACTED_AWS_KEY"),
+        rule(GoogleCloudKey, r"AIza[0-9A-Za-z\-_]{35}", "REDACTED_GCP_KEY"),
+        rule(GoogleCloudKey, r"ya29\.[0-9A-Za-z\-_]+", "REDACTED_GCP_OAUTH"),
+        rule(SlackToken, r"xox[abeoprs]-[0-9A-Za-z-]+", "REDACTED_SLACK_TOKEN"),
+        rule(DockerRegistryAuth,
+            r#"(?i)\\?"auth\\?"\s*:\s*\\?"(?P<v>[^"\\]+)\\?""#,
+            "REDACTED"),
 
-            // Values recognised by the name they are assigned to
-            rule(AwsCredential,
-                r#"(?i)aws[_-]?secret[_-]?(?:access[_-]?)?key{ASSIGN}["'`]?(?P<v>[A-Za-z0-9/+=]{32,})"#,
-                "REDACTED_AWS_SECRET"),
-            rule(ApiKey,
-                r#"(?i)api[_-]?(?:key|token|secret){ASSIGN}["'`](?P<v>[A-Za-z0-9_\-\.]{16,})"#,
-                "REDACTED_API_KEY"),
-            // Unquoted, as in URLs and .env files: api_key=abc123...
-            rule(ApiKey,
-                r"(?i)api[_-]?(?:key|token|secret)=(?P<v>[A-Za-z0-9_\-]{16,})",
-                "REDACTED_API_KEY"),
-            rule(ApiKey,
-                r#"(?i)(?:\bbearer|["'`]token)\s+(?P<v>[A-Za-z0-9_\-\.=]{16,})"#,
-                "REDACTED_TOKEN"),
-            rule(Password,
-                r#"(?i)(?:password|passwd|passphrase|pwd|secret){ASSIGN}"(?P<v>[^"\n]{4,})""#,
-                "REDACTED"),
-            rule(Password,
-                r#"(?i)(?:password|passwd|passphrase|pwd|secret){ASSIGN}'(?P<v>[^'\n]{4,})'"#,
-                "REDACTED"),
-            rule(Password,
-                r#"(?i)(?:password|passwd|passphrase|pwd|secret){ASSIGN}`(?P<v>[^`\n]{4,})`"#,
-                "REDACTED"),
-            rule(GenericSecret,
-                r#"(?i)(?:secret|token|key|hash|salt|credential)s?{ASSIGN}["'`](?P<v>[A-Za-z0-9+/=_\-]{32,})["'`]"#,
-                "REDACTED_SECRET"),
+        // Values recognised by the name they are assigned to
+        rule(AwsCredential,
+            r#"(?i)aws[_-]?secret[_-]?(?:access[_-]?)?key{ASSIGN}["'`]?(?P<v>[A-Za-z0-9/+=]{32,})"#,
+            "REDACTED_AWS_SECRET"),
+        rule(ApiKey,
+            r#"(?i)api[_-]?(?:key|token|secret){ASSIGN}["'`](?P<v>[A-Za-z0-9_\-\.]{16,})"#,
+            "REDACTED_API_KEY"),
+        // Unquoted, as in URLs and .env files: api_key=abc123...
+        rule(ApiKey,
+            r"(?i)api[_-]?(?:key|token|secret)=(?P<v>[A-Za-z0-9_\-]{16,})",
+            "REDACTED_API_KEY"),
+        rule(ApiKey,
+            r#"(?i)(?:\bbearer|["'`]token)\s+(?P<v>[A-Za-z0-9_\-\.=]{16,})"#,
+            "REDACTED_TOKEN"),
+        rule(Password,
+            r#"(?i)(?:password|passwd|passphrase|pwd|secret){ASSIGN}"(?P<v>[^"\n]{4,})""#,
+            "REDACTED"),
+        rule(Password,
+            r#"(?i)(?:password|passwd|passphrase|pwd|secret){ASSIGN}'(?P<v>[^'\n]{4,})'"#,
+            "REDACTED"),
+        rule(Password,
+            r#"(?i)(?:password|passwd|passphrase|pwd|secret){ASSIGN}`(?P<v>[^`\n]{4,})`"#,
+            "REDACTED"),
+        rule(GenericSecret,
+            r#"(?i)(?:secret|token|key|hash|salt|credential)s?{ASSIGN}["'`](?P<v>[A-Za-z0-9+/=_\-]{32,})["'`]"#,
+            "REDACTED_SECRET"),
 
-            // Addresses
-            rule(PrivateIPRange, r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", "10.0.0.0"),
-            rule(PrivateIPRange, r"\b172\.(?:1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}\b", "172.16.0.0"),
-            rule(PrivateIPRange, r"\b192\.168\.\d{1,3}\.\d{1,3}\b", "192.168.0.0"),
-            rule(IpAddress,
-                r"\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b",
-                "0.0.0.0"),
-            rule(Email,
-                r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}",
-                "user@example.com"),
-        ]
-    };
-}
+        // Addresses
+        rule(PrivateIPRange, r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", "10.0.0.0"),
+        rule(PrivateIPRange, r"\b172\.(?:1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}\b", "172.16.0.0"),
+        rule(PrivateIPRange, r"\b192\.168\.\d{1,3}\.\d{1,3}\b", "192.168.0.0"),
+        rule(IpAddress,
+            r"\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b",
+            "0.0.0.0"),
+        rule(Email,
+            r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}",
+            "user@example.com"),
+    ]
+});
 
 /// Scan source code for secrets. Results are ordered by position in the source.
 pub fn detect_secrets(source: &str) -> Vec<DetectedSecret> {

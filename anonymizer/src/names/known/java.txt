@@ -1,0 +1,60 @@
+modules:
+java javax jakarta jdk sun kotlin scala groovy org.w3c org.xml org.ietf
+org.springframework org.junit org.mockito org.hamcrest org.assertj org.testng org.slf4j org.apache org.hibernate
+org.postgresql org.jooq org.mapstruct org.jetbrains org.json org.bouncycastle org.quartz org.flywaydb org.reactivestreams
+org.eclipse org.elasticsearch org.redisson com.google.common com.google.gson com.google.inject com.google.protobuf
+com.google.cloud com.fasterxml com.zaxxer com.mysql com.amazonaws com.stripe com.squareup com.auth0 com.rabbitmq
+com.github.benmanes software.amazon io.netty io.vertx io.micronaut io.quarkus io.micrometer io.grpc io.jsonwebtoken
+io.projectreactor io.reactivex io.swagger io.github.resilience4j io.lettuce io.opentelemetry reactor lombok android
+androidx dagger retrofit2 okhttp3 feign redis.clients
+names:
+main String Object Integer Long Short Byte Double Float Boolean Character Number Void Math StrictMath System Runtime
+Process ProcessBuilder Thread ThreadLocal Runnable Class ClassLoader Enum Record Iterable Comparable CharSequence
+StringBuilder StringBuffer AutoCloseable Cloneable Override Deprecated SuppressWarnings FunctionalInterface SafeVarargs
+Throwable Exception Error RuntimeException IllegalArgumentException IllegalStateException NullPointerException
+IndexOutOfBoundsException ArrayIndexOutOfBoundsException ClassCastException ArithmeticException NumberFormatException
+UnsupportedOperationException InterruptedException CloneNotSupportedException OutOfMemoryError StackOverflowError
+IOException FileNotFoundException UncheckedIOException SQLException TimeoutException ExecutionException
+ConcurrentModificationException NoSuchElementException
+Collection List ArrayList LinkedList Set HashSet LinkedHashSet TreeSet Map HashMap LinkedHashMap TreeMap EnumMap EnumSet
+Queue Deque ArrayDeque PriorityQueue Stack Vector Iterator ListIterator Collections Arrays Objects Optional OptionalInt
+UUID Random Scanner Date Calendar Locale Properties Base64 Timer TimerTask StringJoiner Comparator BitSet
+Stream IntStream LongStream DoubleStream Collectors Function BiFunction Supplier Consumer BiConsumer Predicate
+BiPredicate UnaryOperator BinaryOperator Callable Future CompletableFuture Executor ExecutorService Executors
+ScheduledExecutorService ThreadPoolExecutor TimeUnit CountDownLatch CyclicBarrier Semaphore ConcurrentHashMap
+ConcurrentLinkedQueue CopyOnWriteArrayList BlockingQueue LinkedBlockingQueue ArrayBlockingQueue ReentrantLock
+ReentrantReadWriteLock ReadWriteLock Lock Condition AtomicInteger AtomicLong AtomicBoolean AtomicReference
+BigDecimal BigInteger RoundingMode LocalDate LocalTime LocalDateTime ZonedDateTime Instant Duration Period ZoneId
+DateTimeFormatter File Files Path Paths InputStream OutputStream FileInputStream FileOutputStream BufferedReader
+BufferedWriter InputStreamReader OutputStreamWriter FileReader FileWriter PrintWriter PrintStream Reader Writer
+Serializable ByteArrayInputStream ByteArrayOutputStream StandardCharsets Charset Connection PreparedStatement Statement
+ResultSet DriverManager DataSource HttpClient HttpRequest HttpResponse URI URL Socket ServerSocket Pattern Matcher
+MessageDigest Cipher
+Autowired Component Service Repository Controller RestController Configuration Bean Value Qualifier Primary Profile
+RequestMapping GetMapping PostMapping PutMapping DeleteMapping PatchMapping RequestBody ResponseBody PathVariable
+RequestParam RequestHeader ResponseStatus ResponseEntity HttpStatus ExceptionHandler ControllerAdvice Transactional
+Scheduled Async Cacheable EventListener SpringBootApplication SpringApplication EnableScheduling Entity Table Id Column
+GeneratedValue GenerationType ManyToOne OneToMany OneToOne ManyToMany JoinColumn EntityManager JpaRepository
+CrudRepository Query Param Test BeforeEach AfterEach BeforeAll AfterAll Before After Mock InjectMocks Spy Mockito
+ExtendWith DisplayName ParameterizedTest Data Getter Setter Builder NoArgsConstructor AllArgsConstructor
+RequiredArgsConstructor Slf4j Logger LoggerFactory ObjectMapper JsonProperty JsonIgnore NotNull NotBlank Valid
+PostConstruct PreDestroy Inject Named Singleton Mono Flux
+toString equals hashCode compareTo compare clone finalize getClass wait notify notifyAll run call accept test
+get set put add remove contains containsKey containsValue size isEmpty clear iterator hasNext next keySet values entrySet
+getKey getValue getOrDefault putIfAbsent computeIfAbsent computeIfPresent merge forEach addAll removeAll removeIf
+stream filter map flatMap mapToInt mapToObj collect reduce sorted distinct limit skip anyMatch allMatch noneMatch
+findFirst findAny toList toSet toMap groupingBy joining counting orElse orElseGet orElseThrow ifPresent isPresent of
+ofNullable asList emptyList singletonList unmodifiableList sort shuffle
+length charAt substring indexOf lastIndexOf startsWith endsWith replace replaceAll split trim strip isBlank toLowerCase
+toUpperCase format valueOf parseInt parseLong parseDouble intValue longValue doubleValue append insert reverse
+out err in println print printf currentTimeMillis nanoTime getenv getProperty exit arraycopy
+start join sleep interrupt isInterrupted currentThread submit execute invokeAll shutdown shutdownNow awaitTermination
+newFixedThreadPool newCachedThreadPool newSingleThreadExecutor lock unlock tryLock signal signalAll await countDown
+acquire release incrementAndGet getAndIncrement decrementAndGet compareAndSet supplyAsync runAsync thenApply thenAccept
+thenCompose exceptionally handle complete
+read readLine readAllBytes write flush close getMessage getCause printStackTrace addSuppressed getStackTrace
+prepareStatement executeQuery executeUpdate setString setInt setLong getString getInt getLong getConnection commit
+rollback setAutoCommit now plus minus isBefore isAfter between parse toMillis
+info debug warn error trace getLogger findById findAll save saveAll deleteById persist flush status body build ok
+notFound badRequest when thenReturn verify any eq assertEquals assertTrue assertFalse assertNull assertNotNull
+assertThrows assertThat

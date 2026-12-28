@@ -3,7 +3,10 @@ use actix_cors::Cors;
 use serde::Deserialize;
 use log::info;
 
-use elocode_anonymizer::{anonymize, AnonymizeConfig, is_language_supported, supported_languages, ENGINE};
+use elocode_anonymizer::{anonymize, AnonymizeConfig, is_language_supported, supported_languages};
+
+/// Largest accepted source file, in bytes.
+const MAX_CODE_SIZE: usize = 500_000;
 
 /// Request body for the anonymize endpoint
 #[derive(Debug, Deserialize)]
@@ -27,7 +30,7 @@ async fn handle_anonymize(body: web::Json<AnonymizeRequest>) -> HttpResponse {
         }));
     }
 
-    if req.code.len() > 500_000 {
+    if req.code.len() > MAX_CODE_SIZE {
         return HttpResponse::BadRequest().json(serde_json::json!({
             "error": "code exceeds maximum size (500KB)"
         }));
@@ -41,7 +44,14 @@ async fn handle_anonymize(body: web::Json<AnonymizeRequest>) -> HttpResponse {
         req.config.anonymize_names
     );
 
-    HttpResponse::Ok().json(anonymize(&req.code, &req.language, &req.config))
+    // Masking keeps a core busy, so it must not hold up other requests.
+    match web::block(move || anonymize(&req.code, &req.language, &req.config)).await {
+        Ok(Ok(result)) => HttpResponse::Ok().json(result),
+        Ok(Err(too_complex)) => HttpResponse::UnprocessableEntity().json(serde_json::json!({
+            "error": too_complex.to_string()
+        })),
+        Err(_) => HttpResponse::InternalServerError().finish(),
+    }
 }
 
 /// GET /api/languages — List supported languages
@@ -70,7 +80,7 @@ async fn health() -> HttpResponse {
         "status": "ok",
         "service": "elocode-anonymizer",
         "version": env!("CARGO_PKG_VERSION"),
-        "engine": ENGINE
+        "engine": "tree-sitter"
     }))
 }
 
@@ -85,6 +95,9 @@ async fn main() -> std::io::Result<()> {
     info!("   Supported languages: {:?}", supported_languages());
 
     HttpServer::new(|| {
+        // Code is sent as JSON, which can double its size.
+        let json = web::JsonConfig::default().limit(2 * MAX_CODE_SIZE);
+
         let cors = Cors::default()
             .allow_any_origin()
             .allow_any_method()
@@ -92,6 +105,7 @@ async fn main() -> std::io::Result<()> {
             .max_age(3600);
 
         App::new()
+            .app_data(json)
             .wrap(cors)
             .wrap(middleware::Logger::default())
             .route("/health", web::get().to(health))

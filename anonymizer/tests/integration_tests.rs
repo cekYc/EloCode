@@ -1,6 +1,10 @@
-use elocode_anonymizer::{anonymize, AnonymizeConfig};
+use elocode_anonymizer::{AnonymizeConfig, AnonymizeResult};
 use std::fs;
 use std::path::Path;
+
+fn anonymize(code: &str, language: &str, config: &AnonymizeConfig) -> AnonymizeResult {
+    elocode_anonymizer::anonymize(code, language, config).expect("code can be parsed")
+}
 
 fn read_fixture(name: &str) -> String {
     let path = Path::new("tests/fixtures").join(name);
@@ -139,4 +143,29 @@ fn stripping_comments_does_not_shift_lines() {
     let result = anonymize(code, "rust", &config);
     assert_eq!(result.anonymized_code, "\n\nfn total() {}\n");
     assert_eq!(result.ast_summary.unwrap().comments_stripped, 1);
+}
+
+#[test]
+fn texts_are_redacted_and_masked_with_the_code() {
+    let config = AnonymizeConfig {
+        texts: vec!["chargeOrder fails".into(), "password = \"hunter2222\" in chargeOrder".into()],
+        ..Default::default()
+    };
+    let result = anonymize("func chargeOrder() {}", "go", &config);
+    assert_eq!(result.texts, ["func_1 fails", "password = \"REDACTED\" in func_1"]);
+    assert_eq!(result.secrets_redacted, 1);
+}
+
+#[test]
+fn text_without_code_only_loses_secrets_and_what_the_user_hides() {
+    let config = AnonymizeConfig { hide_names: vec!["acme".into()], ..Default::default() };
+    let result = anonymize("Acme runs riskScore on 10.1.2.3", "text", &config);
+    assert_eq!(result.anonymized_code, "Hidden_1 runs riskScore on 10.0.0.0");
+}
+
+#[test]
+fn placeholders_of_secrets_are_not_reported_as_names() {
+    let result = anonymize(r#"key := "sk_live_1234567890abcdef1234567890""#, "go", &AnonymizeConfig::default());
+    assert_eq!(result.anonymized_code, r#"key := "sk_test_REDACTED_STRIPE_KEY""#);
+    assert_eq!(result.visible_names, [] as [&str; 0]);
 }

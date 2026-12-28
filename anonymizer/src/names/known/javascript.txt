@@ -1,0 +1,57 @@
+modules:
+assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs
+http http2 https inspector module net os path perf_hooks process punycode querystring readline repl stream string_decoder
+sys test timers tls trace_events tty url util v8 vm wasi worker_threads zlib
+node: react react-dom react-router react-router-dom react-redux react-query react-hook-form react-native next preact
+vue vuex vue-router pinia nuxt svelte solid-js @angular rxjs jquery d3 three chart.js lodash underscore ramda express
+koa fastify @nestjs @hapi socket.io socket.io-client ws axios node-fetch got superagent cors helmet morgan multer
+body-parser cookie-parser passport jsonwebtoken bcrypt bcryptjs dotenv pg mysql mysql2 sqlite3 better-sqlite3 mongodb
+mongoose redis ioredis knex sequelize typeorm prisma @prisma drizzle-orm graphql @apollo apollo-server @tanstack
+@reduxjs redux redux-thunk redux-saga zustand jotai recoil mobx immer formik yup zod joi ajv class-validator
+class-transformer moment dayjs date-fns luxon uuid nanoid chalk commander yargs inquirer ora debug winston pino
+jest vitest mocha chai sinon supertest enzyme @testing-library cypress @playwright playwright puppeteer webpack vite
+rollup esbuild @vitejs @babel typescript ts-node eslint prettier @types tailwindcss styled-components @emotion @mui
+@chakra-ui @radix-ui @headlessui lucide-react framer-motion classnames clsx stripe @stripe firebase firebase-admin
+@aws-sdk aws-sdk @google-cloud @azure openai @anthropic-ai bull bullmq kafkajs amqplib nodemailer sharp electron
+highlight.js marked reflect-metadata inversify
+names:
+undefined NaN Infinity globalThis window document navigator location history localStorage sessionStorage console process
+global require module exports __dirname __filename Buffer setTimeout clearTimeout setInterval clearInterval setImmediate
+queueMicrotask requestAnimationFrame cancelAnimationFrame requestIdleCallback fetch alert confirm prompt atob btoa
+structuredClone performance crypto eval isNaN isFinite parseInt parseFloat encodeURIComponent decodeURIComponent encodeURI
+decodeURI arguments constructor prototype
+Object Array String Number Boolean Symbol BigInt Function Promise Proxy Reflect Date RegExp Math JSON Intl Map Set WeakMap
+WeakSet WeakRef Error TypeError RangeError SyntaxError ReferenceError EvalError URIError AggregateError ArrayBuffer
+SharedArrayBuffer DataView Atomics Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array Uint32Array
+Float32Array Float64Array BigInt64Array Iterator Generator AsyncGenerator
+URL URLSearchParams Headers Request Response RequestInit FormData Blob File FileReader AbortController AbortSignal
+WebSocket Worker MessageChannel BroadcastChannel EventSource XMLHttpRequest Event CustomEvent EventTarget EventEmitter
+TextEncoder TextDecoder ReadableStream WritableStream TransformStream IntersectionObserver ResizeObserver
+MutationObserver Image Audio Node Element HTMLElement HTMLInputElement HTMLDivElement HTMLButtonElement
+HTMLCanvasElement HTMLFormElement KeyboardEvent MouseEvent Notification
+Partial Required Readonly Record Pick Omit Exclude Extract NonNullable Parameters ReturnType InstanceType Awaited
+PromiseLike ArrayLike Iterable IterableIterator AsyncIterable AsyncIterator ReadonlyArray PropertyKey NodeJS Timeout
+JSX React Fragment Component PureComponent StrictMode Suspense ReactNode ReactElement FC useState useEffect useRef useMemo
+useCallback useContext useReducer useLayoutEffect useId useTransition useDeferredValue createContext forwardRef memo lazy
+useRouter useParams useNavigate useLocation useQuery useMutation useSelector useDispatch $ _
+describe it test expect beforeEach afterEach beforeAll afterAll jest vi
+log warn error info debug table group groupEnd then catch finally resolve reject all allSettled race any
+push pop shift unshift slice splice concat join reverse sort indexOf lastIndexOf includes find findIndex findLast filter
+map reduce reduceRight forEach some every flat flatMap fill keys values entries from of isArray at length has get set
+delete clear add size toString valueOf toJSON hasOwnProperty assign freeze seal create defineProperty getPrototypeOf
+charAt charCodeAt codePointAt split substring substr trim trimStart trimEnd padStart padEnd repeat replace replaceAll
+match matchAll search startsWith endsWith toLowerCase toUpperCase toFixed toLocaleString localeCompare normalize
+parse stringify floor ceil round abs min max random pow sqrt sign trunc now getTime getFullYear getMonth getDate getHours
+getMinutes getSeconds toISOString apply bind call
+addEventListener removeEventListener dispatchEvent preventDefault stopPropagation target currentTarget querySelector
+querySelectorAll getElementById getElementsByClassName createElement appendChild removeChild classList innerHTML
+innerText textContent setAttribute getAttribute dataset parentElement children
+method headers body mode credentials cache redirect referrer signal status statusText ok json text blob arrayBuffer
+formData url onopen onmessage onerror onclose readyState OPEN
+on once off emit pipe write end read close listen use params query cookies locals sendStatus sendFile render redirect
+readFile writeFile readFileSync writeFileSync existsSync mkdir readdir stat unlink join dirname basename extname env argv
+exit cwd
+className onClick onChange onSubmit onBlur onFocus onKeyDown onMouseEnter onMouseLeave htmlFor key ref style type value
+defaultValue checked disabled placeholder href src alt title role tabIndex dangerouslySetInnerHTML __html
+rows rowCount affectedRows insertId connect release findOne findMany findUnique findById where select include orderBy
+data isLoading isError refetch mutate queryKey queryFn

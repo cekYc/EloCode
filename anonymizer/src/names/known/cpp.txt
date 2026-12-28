@@ -1,0 +1,61 @@
+modules:
+assert.h complex.h ctype.h errno.h fenv.h float.h inttypes.h iso646.h limits.h locale.h math.h setjmp.h signal.h
+stdalign.h stdarg.h stdatomic.h stdbool.h stddef.h stdint.h stdio.h stdlib.h stdnoreturn.h string.h strings.h tgmath.h
+threads.h time.h uchar.h wchar.h wctype.h
+algorithm any array atomic barrier bit bitset cassert cctype cerrno cfloat charconv chrono cinttypes climits clocale cmath
+codecvt compare complex concepts condition_variable coroutine csetjmp csignal cstdarg cstddef cstdint cstdio cstdlib
+cstring ctime cwchar deque exception execution expected filesystem format forward_list fstream functional future
+generator initializer_list iomanip ios iosfwd iostream istream iterator latch limits list locale map memory
+memory_resource mutex new numbers numeric optional ostream print queue random ranges ratio regex scoped_allocator
+semaphore set shared_mutex source_location span spanstream sstream stack stacktrace stdexcept stdfloat stop_token
+streambuf string string_view strstream syncstream system_error thread tuple type_traits typeindex typeinfo unordered_map
+unordered_set utility valarray variant vector version
+unistd.h fcntl.h pthread.h semaphore.h dirent.h dlfcn.h poll.h netdb.h pwd.h grp.h syslog.h termios.h getopt.h malloc.h
+sched.h spawn.h glob.h regex.h ucontext.h windows.h winsock2.h ws2tcpip.h tchar.h io.h direct.h conio.h intrin.h
+immintrin.h emmintrin.h arm_neon.h
+sys netinet arpa net linux asm mach boost gtest gmock catch2 openssl curl sqlite3.h zlib.h png.h Eigen opencv2 fmt spdlog
+nlohmann absl google folly QtCore QtWidgets QtGui SDL2 SDL.h GL GLFW glm vulkan CL cuda mpi.h omp.h Python.h pybind11 uv.h
+event2 libpq-fe.h mysql.h hiredis grpcpp rapidjson tbb imgui.h ncurses.h jni.h FreeRTOS.h Arduino.h stm32
+prefixes:
+pthread_ PTHREAD_ epoll_ EPOLL curl_ CURLOPT_ CURLE_ SSL_ EVP_ BIO_ RSA_ sqlite3_ SQLITE_ uv_ gl GL_ SDL_ Py png_ inet_
+sem_ mq_ shm_ posix_ SA_ O_ S_I AF_ PF_ SOCK_ SOL_ SO_ IPPROTO_ INADDR_ MAP_ PROT_ CLOCK_ SEEK_ EXIT_ RAND_ INT_ INT8_
+INT16_ INT32_ INT64_ UINT_ UINT8_ UINT16_ UINT32_ UINT64_ LONG_ ULONG_ SIZE_ CHAR_ SHRT_ FLT_ DBL_ ASSERT_ EXPECT_ mpi_
+MPI_ omp_ _mm_ atomic_ memory_order_
+names:
+main NULL nullptr true false TRUE FALSE this errno stdin stdout stderr EOF bool wchar_t string wstring FILE DIR HANDLE
+DWORD BOOL WORD BYTE LPVOID LPCSTR HWND CURL CURLcode TEST TEST_F htons htonl ntohs ntohl memory_order
+SIGINT SIGTERM SIGKILL SIGSEGV SIGCHLD SIGPIPE SIGHUP SIGALRM SIGUSR1 SIGUSR2 SIGABRT SIGFPE SIGILL SIG_DFL SIG_IGN
+EPERM ENOENT EINTR EIO EAGAIN EWOULDBLOCK ENOMEM EACCES EEXIST EINVAL EPIPE EINPROGRESS ECONNRESET ETIMEDOUT
+printf fprintf sprintf snprintf vprintf vsnprintf scanf fscanf sscanf puts putchar getchar gets fgets fputs fputc fgetc
+fopen fclose fread fwrite fseek ftell rewind fflush feof ferror perror remove rename tmpfile getline
+malloc calloc realloc free exit abort atexit atoi atol atof strtol strtoul strtoll strtod qsort bsearch rand srand abs
+labs getenv setenv system
+memcpy memmove memset memcmp memchr strlen strcpy strncpy strcat strncat strcmp strncmp strcasecmp strchr strrchr strstr
+strtok strtok_r strdup strndup strerror
+isalpha isdigit isalnum isspace isupper islower toupper tolower
+sin cos tan asin acos atan atan2 exp log log2 log10 pow sqrt cbrt floor ceil round trunc fabs fmod hypot
+time clock difftime mktime gmtime localtime strftime nanosleep usleep sleep gettimeofday
+assert static_assert va_list va_start va_arg va_end setjmp longjmp signal raise kill offsetof sizeof
+open close read write lseek pipe dup dup2 fork execv execvp execl wait waitpid getpid getppid mmap munmap ioctl fcntl
+stat fstat unlink mkdir rmdir opendir readdir closedir socket bind listen accept connect send recv sendto recvfrom
+setsockopt getsockopt shutdown select poll getaddrinfo freeaddrinfo sockaddr sockaddr_in sockaddr_in6 sockaddr_storage
+addrinfo in_addr timeval timespec tm dirent pollfd iovec
+size_t ssize_t ptrdiff_t pid_t off_t time_t uid_t gid_t mode_t socklen_t uint8_t uint16_t uint32_t uint64_t int8_t int16_t
+int32_t int64_t uintptr_t intptr_t uint u8 u16 u32 u64 i8 i16 i32 i64
+std cout cin cerr clog endl flush vector list deque array map set unordered_map unordered_set multimap multiset pair tuple
+stack queue priority_queue optional variant any span string_view stringstream istringstream ostringstream ifstream
+ofstream fstream istream ostream iostream unique_ptr shared_ptr weak_ptr make_unique make_shared move forward swap
+exchange begin end rbegin rend cbegin cend size empty front back at push_back emplace_back pop_back push_front pop_front
+insert emplace erase find count contains clear resize reserve capacity data c_str substr append length npos first second
+get reset release lock unlock try_lock lock_guard unique_lock scoped_lock shared_lock mutex recursive_mutex shared_mutex
+condition_variable notify_one notify_all wait wait_for thread jthread join detach async future promise atomic load store
+fetch_add fetch_sub compare_exchange_strong compare_exchange_weak this_thread sleep_for chrono seconds milliseconds
+microseconds steady_clock system_clock now duration_cast
+sort stable_sort for_each transform accumulate copy copy_if remove_if find_if any_of all_of none_of count_if min max
+min_element max_element reverse unique fill iota lower_bound upper_bound binary_search next prev distance advance
+back_inserter function bind mem_fn hash less greater numeric_limits initializer_list allocator exception runtime_error
+logic_error invalid_argument out_of_range bad_alloc overflow_error what
+static_cast dynamic_cast const_cast reinterpret_cast is_same is_same_v enable_if enable_if_t decay_t conditional_t
+is_integral is_integral_v true_type false_type void_t declval to_string stoi stol stod getline setw setprecision
+setfill fixed hex dec left right boolalpha filesystem path exists ranges views format print println tie make_pair
+make_tuple visit holds_alternative nullopt monostate override final

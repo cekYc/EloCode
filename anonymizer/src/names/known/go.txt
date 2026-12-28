@@ -1,0 +1,39 @@
+modules:
+archive bufio bytes cmp compress container context crypto database debug embed encoding errors expvar flag fmt go hash
+html image index io iter log maps math mime net os path plugin reflect regexp runtime slices sort strconv strings structs
+sync syscall testing text time unicode unique unsafe weak
+golang.org/x google.golang.org go.uber.org gorm.io gopkg.in/yaml.v2 gopkg.in/yaml.v3 k8s.io go.opentelemetry.io
+go.mongodb.org cloud.google.com/go entgo.io
+github.com/gin-gonic github.com/gofiber github.com/labstack github.com/gorilla github.com/go-chi github.com/jackc
+github.com/lib/pq github.com/go-sql-driver github.com/jmoiron github.com/redis github.com/go-redis github.com/google
+github.com/golang github.com/golang-jwt github.com/spf13 github.com/stretchr github.com/sirupsen github.com/rs
+github.com/aws github.com/segmentio github.com/prometheus github.com/hashicorp github.com/pkg/errors github.com/nats-io
+github.com/rabbitmq github.com/IBM/sarama github.com/confluentinc github.com/docker github.com/mattn github.com/joho
+github.com/valyala github.com/grpc-ecosystem github.com/bufbuild github.com/open-telemetry github.com/uber-go
+github.com/samber github.com/go-playground github.com/mitchellh github.com/fsnotify github.com/urfave github.com/stripe
+github.com/elastic github.com/minio github.com/fatih github.com/charmbracelet github.com/onsi github.com/goccy
+names:
+bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16
+uint32 uint64 uintptr any true false iota nil append cap clear close complex copy delete imag len make max min new panic
+print println real recover main init
+fmt log slog os io bufio bytes errors strings strconv sort slices maps math rand big time context sync atomic errgroup
+http url json xml csv hex base64 binary gob sql driver tls rsa ecdsa ed25519 sha1 sha256 sha512 md5 hmac aes cipher x509
+template filepath path exec signal runtime debug pprof reflect unsafe regexp testing httptest require assert mock flag
+embed tar zip gzip net netip mail textproto utf8 unicode heap ring color png jpeg gin echo fiber chi mux gorm pgx pgxpool
+redis zap zerolog logrus viper cobra uuid jwt bcrypt oauth2 grpc codes status metadata proto protojson websocket s3 kafka
+String Error Unwrap Is As GoString Format Scan Value MarshalJSON UnmarshalJSON MarshalText UnmarshalText MarshalBinary
+UnmarshalBinary ServeHTTP Len Less Swap Push Pop Read Write Close Seek ReadAt WriteAt ReadFrom WriteTo ReadByte WriteByte
+ReadString WriteString ReadAll Flush Open Query QueryRow QueryContext QueryRowContext Exec ExecContext Prepare
+PrepareContext Begin BeginTx Commit Rollback Next Err Done Deadline Lock Unlock RLock RUnlock TryLock Add Wait Go Do Get
+Post Put Patch Delete Head Options Set Del Has Clone Header Body StatusCode Status Method URL Path RawQuery Host Request
+Response ResponseWriter Handler HandlerFunc HandleFunc Handle Cookie Cookies FormValue Context WithContext WithCancel
+WithTimeout WithDeadline WithValue Background TODO Load Store LoadOrStore LoadAndDelete CompareAndSwap Range Print
+Printf Println Sprint Sprintf Sprintln Fprint Fprintf Fprintln Errorf Fatal Fatalf Panic Panicf New Now Since Until Sub
+Before After Equal Unix UnixNano Seconds Milliseconds Minutes Hours Truncate Round Sleep Tick NewTicker NewTimer Stop
+Reset Marshal Unmarshal NewEncoder NewDecoder Encode Decode NewReader NewWriter NewScanner Text Bytes Join Split Contains
+Replace ReplaceAll Trim TrimSpace TrimPrefix TrimSuffix HasPrefix HasSuffix ToLower ToUpper Fields Index Itoa Atoi
+ParseInt ParseFloat ParseBool FormatInt Getenv Setenv Args Exit Stdin Stdout Stderr Run Start Output CombinedOutput
+Name Error Log Logf Skip Helper Cleanup Setenv TempDir Parallel T B M Client Transport Timeout Server Addr
+ListenAndServe Shutdown Mutex RWMutex WaitGroup Once Pool Cond Map Duration Time Month Weekday Reader Writer Closer
+JSON Param Params Bind ShouldBindJSON SendStatus SendString Locals
+StatusOK StatusCreated StatusBadRequest StatusUnauthorized StatusForbidden StatusNotFound StatusInternalServerError

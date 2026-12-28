@@ -1,0 +1,51 @@
+modules:
+__future__ abc argparse array ast asyncio atexit base64 binascii bisect builtins bz2 calendar cmath codecs collections
+concurrent configparser contextlib copy copyreg csv ctypes dataclasses datetime decimal difflib dis email enum errno
+faulthandler fcntl filecmp fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib gzip hashlib heapq
+hmac html http imaplib importlib inspect io ipaddress itertools json keyword linecache locale logging lzma mailbox
+marshal math mimetypes mmap multiprocessing numbers operator os pathlib pdb pickle pkgutil platform plistlib poplib posix
+pprof pprint profile pstats queue random re readline reprlib resource runpy sched secrets select selectors shelve shlex
+shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string struct subprocess symtable sys sysconfig
+syslog tarfile telnetlib tempfile termios textwrap threading time timeit tkinter token tokenize tomllib trace traceback
+tracemalloc tty turtle types typing typing_extensions unicodedata unittest urllib uuid venv warnings wave weakref
+webbrowser winreg xml xmlrpc zipfile zipimport zlib zoneinfo
+numpy pandas scipy matplotlib seaborn plotly sklearn xgboost lightgbm torch torchvision tensorflow keras jax transformers
+datasets huggingface_hub openai anthropic langchain requests httpx aiohttp urllib3 websockets flask django fastapi
+starlette uvicorn gunicorn pydantic sqlalchemy alembic psycopg2 psycopg asyncpg pymysql pymongo redis celery kombu boto3
+botocore google azure stripe jinja2 click typer rich tqdm pytest hypothesis mock faker attr attrs marshmallow yaml toml
+dotenv cryptography jwt passlib bcrypt PIL cv2 skimage bs4 lxml selenium playwright scrapy networkx sympy numba cython
+grpc kafka pika structlog loguru dateutil pytz arrow orjson ujson aiofiles anyio trio paramiko psutil rest_framework
+factory freezegun responses pyspark airflow dask polars duckdb streamlit gradio nltk spacy gensim PyQt5 PySide6 pygame
+names:
+np pd plt sns tf nn F K sp sk st go px mpl torch cv2 sa sqla dt Session
+self cls super object type abs aiter all any anext ascii bin bool breakpoint bytearray bytes callable chr classmethod
+compile complex delattr dict dir divmod enumerate eval exec exit filter float format frozenset getattr globals hasattr
+hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next oct open ord pow print
+property quit range repr reversed round set setattr slice sorted staticmethod str sum tuple vars zip True False None
+NotImplemented Ellipsis
+BaseException Exception ArithmeticError AssertionError AttributeError BlockingIOError BrokenPipeError BufferError
+ConnectionError ConnectionRefusedError ConnectionResetError EOFError EnvironmentError FileExistsError FileNotFoundError
+FloatingPointError GeneratorExit IOError ImportError IndentationError IndexError InterruptedError IsADirectoryError
+KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotADirectoryError NotImplementedError
+OSError OverflowError PermissionError ProcessLookupError RecursionError ReferenceError RuntimeError StopAsyncIteration
+StopIteration SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeDecodeError
+UnicodeEncodeError UnicodeError ValueError ZeroDivisionError Warning DeprecationWarning UserWarning
+Any Optional Union List Dict Set Tuple Callable Iterable Iterator Generator Sequence Mapping Literal TypeVar Generic
+Protocol TypedDict NamedTuple Annotated ClassVar Final Self Awaitable Coroutine AsyncIterator
+ABC abstractmethod dataclass field Enum IntEnum StrEnum auto Path datetime timedelta timezone Decimal defaultdict
+Counter OrderedDict deque namedtuple partial wraps lru_cache cached_property reduce contextmanager asynccontextmanager
+BaseModel Field Thread Lock Event Queue Process Pool logger logging metaclass
+append extend insert remove pop clear index count sort reverse copy keys values items get update setdefault add discard
+union intersection difference issubset issuperset join split rsplit splitlines strip lstrip rstrip replace find rfind
+startswith endswith lower upper title capitalize swapcase encode decode format isdigit isalpha isalnum isspace zfill
+read readline readlines write writelines close seek tell flush fileno
+execute executemany fetchone fetchall fetchmany commit rollback cursor connect query filter filter_by order_by group_by
+json text content status_code headers raise_for_status put post patch request session params timeout
+gather create_task run sleep wait wait_for as_completed ensure_future get_event_loop run_until_complete acquire release
+submit result start is_alive daemon
+shape reshape dtype astype mean std sum axis head tail iloc loc apply groupby merge concat plot show figure subplots
+forward backward step zero_grad parameters train eval item to cuda cpu detach
+getLogger info debug warning error exception critical setLevel basicConfig
+now today utcnow strftime strptime isoformat total_seconds year month day hour minute second
+setUp tearDown assertEqual assertTrue assertFalse assertRaises assertIn assertIsNone
+route get_json jsonify render_template
