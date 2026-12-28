@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mask:
+    name: Masking (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: anonymizer
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            anonymizer/target
+          key: cargo-${{ matrix.os }}-${{ hashFiles('anonymizer/Cargo.lock') }}
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked --bin elocode-mask
+      # Ready-made programs, for people without Rust: open the run and see "Artifacts".
+      - uses: actions/upload-artifact@v7
+        with:
+          name: elocode-mask-${{ runner.os }}
+          path: |
+            anonymizer/target/release/elocode-mask
+            anonymizer/target/release/elocode-mask.exe
+
+  go:
+    name: Go (${{ matrix.module }})
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [backend, cli]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: elocode_test
+          POSTGRES_USER: elocode
+          POSTGRES_PASSWORD: elocode_dev
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U elocode -d elocode_test" --health-interval 5s --health-retries 10
+    env:
+      # The storage tests empty this database.
+      TEST_DATABASE_URL: postgres://elocode:elocode_dev@localhost:5432/elocode_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start everything and mask some code
+        env:
+          JWT_SECRET: only-for-this-test
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do curl -sf localhost:8080/health && curl -sf localhost:8090/health && break; sleep 2; done
+          curl -sf localhost:8080/health | grep -i postgres
+          curl -sf localhost:8080/api/anonymize -H 'Content-Type: application/json' \
+            -d '{"code":"func refundOrder() {}","language":"go","anonymize_names":true}' | tee result.json
+          grep func_1 result.json
+          ! grep refundOrder result.json
+      - name: Show what the services said
+        if: failure()
+        run: docker compose logs
